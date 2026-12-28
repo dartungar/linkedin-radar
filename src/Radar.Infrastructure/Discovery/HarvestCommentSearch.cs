@@ -1,7 +1,4 @@
 using System.Globalization;
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
-using System.Text.Json;
 using Radar.Core;
 using Radar.Core.Discovery;
 
@@ -11,12 +8,11 @@ public sealed class HarvestCommentSearch(HttpClient client, TimeProvider clock, 
 {
     public const int DiscussionLimit = 10;
     private const int CommentsPerDiscussion = 5;
-    private const int ActorTimeoutSeconds = 90;
-    private const string Endpoint = "https://api.apify.com/v2/actors/harvestapi~linkedin-post-comments/run-sync-get-dataset-items";
     private readonly RadarSettings settings = preferences ?? new();
 
     public async Task<HarvestCommentBatch> SearchAsync(
-        string token, IReadOnlyList<HarvestDiscussion> discussions, CancellationToken cancellationToken = default)
+        string token, IReadOnlyList<HarvestDiscussion> discussions, CancellationToken cancellationToken = default,
+        Action<ApifyRunReceipt>? report = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
 
@@ -32,25 +28,16 @@ public sealed class HarvestCommentSearch(HttpClient client, TimeProvider clock, 
         }
 
         var limit = targets.Count * CommentsPerDiscussion;
-        var url = FormattableString.Invariant(
-            $"{Endpoint}?timeout={ActorTimeoutSeconds}&maxTotalChargeUsd={settings.GetApifyLimitUsd():F2}&limit={limit}&restartOnError=false&forcePermissionLevel=LIMITED_PERMISSIONS&fields=type,id,postId,linkedinUrl,commentary,createdAt,actor");
-        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        var input = new
         {
-            Content = JsonContent.Create(new
-            {
-                posts = targets.Values.Select(target => $"https://www.linkedin.com/feed/update/urn:li:{target.Identity}/"),
-                maxItems = CommentsPerDiscussion,
-                postedLimit = "week",
-                scrapeReplies = false,
-                profileScraperMode = "short",
-            }),
+            posts = targets.Values.Select(target => $"https://www.linkedin.com/feed/update/urn:li:{target.Identity}/"),
+            maxItems = CommentsPerDiscussion,
+            postedLimit = "week",
+            scrapeReplies = false,
+            profileScraperMode = "short",
         };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
-        using var response = await client.SendAsync(request, cancellationToken);
-        response.EnsureSuccessStatusCode();
-        var rows = await response.Content.ReadFromJsonAsync<HarvestComment?[]>(cancellationToken)
-            ?? throw new JsonException("Missing HarvestAPI comment dataset items.");
+        var rows = await new ApifyActor(client).ReadDatasetAsync<HarvestComment>("harvestapi~linkedin-post-comments", input,
+            token, settings.GetApifyLimitUsd(), limit, "type,id,postId,linkedinUrl,commentary,createdAt,actor", report, cancellationToken);
 
         var now = clock.GetUtcNow();
         var matches = new Dictionary<(string PostId, string CommentId), HarvestCommentMatch>();

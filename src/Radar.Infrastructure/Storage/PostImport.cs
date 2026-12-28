@@ -13,7 +13,8 @@ public static class PostImport
             return;
         }
 
-        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = database.Database.CurrentTransaction is null
+            ? await database.Database.BeginTransactionAsync(cancellationToken) : null;
 
         foreach (var post in posts.OrderBy(post => post.Id, StringComparer.Ordinal))
         {
@@ -36,7 +37,10 @@ public static class PostImport
                 """, cancellationToken);
         }
 
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
     }
 
     public static async Task<IReadOnlyDictionary<string, CachedPostSummary>> ReadSummaryCacheAsync(

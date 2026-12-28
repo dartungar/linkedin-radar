@@ -33,11 +33,11 @@ For a .NET run against an existing PostgreSQL instance, set `CONNECTIONSTRINGS__
 
 HarvestAPI via Apify is the selected provider for the first live digest. Prioritize .NET, backend engineering, microservices, software architecture, ASP.NET Core, SQL Server (MSSQL), and PostgreSQL. Angular and other frontend topics are secondary and have no reserved slots in Today.
 
-The default searches cover RabbitMQ delivery, ASP.NET Core performance, .NET backend work, architecture, SQL Server, and PostgreSQL. The importer requests the past week, stores eligible results by canonical post ID, and shows the newest pending backend posts first. Today marks posts older than 48 hours. Each Apify import defaults to a $0.10 cap and requests up to five posts per query. [HarvestAPI input schema](https://apify.com/harvestapi/linkedin-post-search/input-schema), [Apify run options](https://docs.apify.com/api/v2/actor-run-sync-get-dataset-items-post)
+The default searches cover RabbitMQ delivery, ASP.NET Core performance, .NET backend work, architecture, SQL Server, and PostgreSQL. The importer requests the past week, stores eligible results by canonical post ID, and shows the newest pending backend posts first. Today marks posts older than 48 hours. Each Apify import defaults to a $0.10 cap and requests up to five posts per query. [HarvestAPI input schema](https://apify.com/harvestapi/linkedin-post-search/input-schema), [Apify run options](https://docs.apify.com/api/v2/actors-runs-post)
 
 ### Import posts
 
-Set `APIFY_API_KEY` in `.env` for the one-shot Compose service.
+Set `APIFY_API_KEY` in `.env` for the import worker. Use **Refresh discussions** on `/runs` or run the CLI import.
 
 ```sh
 docker compose up -d --build
@@ -56,11 +56,11 @@ Author profiles come with the post import. To look for commenters, run this afte
 docker compose run --rm --build harvest-import --import-comments
 ```
 
-This checks up to five top-level comments each on ten current discussions, with the current Apify cap applied to this run. Radar checks discussions with more known replies first, matches comments against the selected topics, and stores the profile, matched topic, and source link. Comment text is processed in memory. The evidence expires with its parent post. [HarvestAPI comment actor input](https://apify.com/harvestapi/linkedin-post-comments/input-schema), [Apify run options](https://docs.apify.com/api/v2/actor-run-sync-get-dataset-items-post)
+This checks up to five top-level comments each on ten current discussions, with the current Apify cap applied to this run. Radar checks discussions with more known replies first, matches comments against the selected topics, and stores the profile, matched topic, and source link. Comment text is processed in memory. The evidence expires with its parent post. [HarvestAPI comment actor input](https://apify.com/harvestapi/linkedin-post-comments/input-schema), [Apify run options](https://docs.apify.com/api/v2/actors-runs-post)
 
 ### OpenAI summaries
 
-Set `AI__MODEL=gpt-6-luna` and `AI__APIKEY` in `.env` for the one-shot Compose importer. Pick a different Responses API model with Structured Outputs support by changing `AI__MODEL`. Both variables are required for summaries. With either missing, Radar imports links. [GPT-6 Luna model](https://developers.openai.com/api/docs/models/gpt-6-luna), [Responses API Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
+Set `AI__MODEL=gpt-6-luna` and `AI__APIKEY` in `.env` for the import worker and CLI. Pick a different Responses API model with Structured Outputs support by changing `AI__MODEL`. Both variables are required for summaries. With either missing, Radar imports links. [GPT-6 Luna model](https://developers.openai.com/api/docs/models/gpt-6-luna), [Responses API Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
 
 The importer holds the body in memory and writes the generated summary and post link. Each import can request one batch of up to five uncached summaries. Repeat imports reuse summaries for the same post text and model. Today shows the original link when a summary is unavailable. The importer requests `store: false`. OpenAI's API data controls still apply to the text it processes. [OpenAI API data controls](https://developers.openai.com/api/docs/guides/your-data)
 
@@ -71,3 +71,11 @@ With an existing database, set `CONNECTIONSTRINGS__RADAR` and `APIFY_API_KEY` in
 Open `/settings` after signing in to edit topics, add search phrases, exclude phrases, set your time zone, and adjust the per-import Apify cap and the number of new OpenAI summaries. Settings are saved in PostgreSQL. The time zone applies immediately. Topic, phrase, and limit changes apply to future imports. A cap of zero pauses Apify, and a summary limit of zero reuses cached summaries without requesting new ones. Provider status shows whether credentials are configured for the importer.
 
 Target roles, regions, watchlist profiles, experience notes, and schedule preferences are saved for their upcoming features. Imports currently run on demand.
+
+## Runs
+
+Open `/runs` to refresh discussions, find commenters, and retry failed imports. The page shows recent import counts, the last successful run for each import, Apify-reported cost when available, and OpenAI token usage when reported. History starts with imports made after the Runs migration. [Apify run reporting](https://docs.apify.com/api/v2/actor-run-get)
+
+The Compose `worker` service processes the same PostgreSQL queue used by the CLI. Radar accepts one queued or running import at a time. Each request uses the import limits saved when execution starts. After an interrupted run, check Apify before retrying. Runs start on demand.
+
+For a non-Compose deployment, apply migrations and run `dotnet run --project src/Radar.Web -- --run-worker` with the database connection and provider credentials in the worker's environment. To enable the dashboard controls while keeping tokens in the worker, set `Radar__ApifyConfigured=true` in the web app's environment.

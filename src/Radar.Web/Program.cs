@@ -13,6 +13,12 @@ using Radar.Web;
 using Radar.Web.Auth;
 using Radar.Web.Storage;
 
+if (args is ["--run-worker"])
+{
+    await ImportWorker.RunHostAsync();
+    return;
+}
+
 var migrate = args is ["--migrate"];
 var harvestImport = args is ["--import-harvest"];
 var commentImport = args is ["--import-comments"];
@@ -53,6 +59,7 @@ if (!string.IsNullOrWhiteSpace(connectionString))
     builder.Services.AddDbContext<RadarDbContext>(options => options.UseNpgsql(connectionString));
     builder.Services.AddScoped<IPostReviewStore, PostgresPostReviewStore>();
     builder.Services.AddScoped<IRadarSettingsStore, PostgresRadarSettingsStore>();
+    builder.Services.AddScoped<PostgresRunStore>();
     builder.Services.AddHostedService<PostExpiryWorker>();
 }
 

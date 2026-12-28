@@ -2,6 +2,12 @@ x-database-environment: &database-environment
   ConnectionStrings__Radar: Host=/var/run/postgresql;Database=radar;Username=radar
   PGPASSWORD: ${RADAR_DB_PASSWORD:?Set RADAR_DB_PASSWORD in .env}
 
+x-import-environment: &import-environment
+  <<: *database-environment
+  APIFY_API_KEY: ${APIFY_API_KEY:-}
+  AI__MODEL: ${AI__MODEL:-}
+  AI__APIKEY: ${AI__APIKEY:-}
+
 services:
   db:
     image: postgres:17-alpine
@@ -64,16 +70,24 @@ services:
     build: .
     network_mode: bridge
     command: ["--import-harvest"]
-    environment:
-      <<: *database-environment
-      APIFY_API_KEY: ${APIFY_API_KEY:-}
-      AI__MODEL: ${AI__MODEL:-}
-      AI__APIKEY: ${AI__APIKEY:-}
+    environment: *import-environment
     volumes:
       - postgres-socket:/var/run/postgresql:ro
     depends_on:
       migrate:
         condition: service_completed_successfully
+
+  worker:
+    build: .
+    network_mode: bridge
+    command: ["--run-worker"]
+    environment: *import-environment
+    volumes:
+      - postgres-socket:/var/run/postgresql:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
 
 volumes:
   postgres-data:

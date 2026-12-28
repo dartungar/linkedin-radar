@@ -28,7 +28,8 @@ public static class CommentImport
         }
 
         var count = 0;
-        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = database.Database.CurrentTransaction is null
+            ? await database.Database.BeginTransactionAsync(cancellationToken) : null;
         foreach (var comment in comments.OrderBy(comment => comment.PostId, StringComparer.Ordinal)
             .ThenBy(comment => comment.CommentId, StringComparer.Ordinal))
         {
@@ -45,7 +46,10 @@ public static class CommentImport
                 """, cancellationToken);
         }
 
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
         return count;
     }
 }

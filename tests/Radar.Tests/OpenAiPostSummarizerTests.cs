@@ -47,6 +47,7 @@ public sealed class OpenAiPostSummarizerTests
             Assert.That(handler.Calls, Is.EqualTo(1));
             Assert.That(post.Summary, Is.EqualTo(Summary));
             Assert.That(post.SummaryCacheKey, Has.Length.EqualTo(64));
+            Assert.That(result.ModelTokens, Is.EqualTo(700));
             Assert.That(result.Posts.Skip(1).All(other => other.Summary.Length == 0), Is.True);
         });
 
@@ -99,6 +100,7 @@ public sealed class OpenAiPostSummarizerTests
         Content = JsonContent.Create(new
         {
             status = "completed",
+            usage = new { total_tokens = 700 },
             output = new[] { new { type = "message", role = "assistant", content = new[]
                 { new { type = "output_text", text = JsonSerializer.Serialize(new { summaries }) } } } },
         }),

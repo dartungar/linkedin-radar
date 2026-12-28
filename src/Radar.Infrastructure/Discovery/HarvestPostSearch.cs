@@ -1,7 +1,4 @@
 using System.Globalization;
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
-using System.Text.Json;
 using Radar.Core;
 using Radar.Core.Discovery;
 
@@ -10,13 +7,11 @@ namespace Radar.Infrastructure.Discovery;
 public sealed class HarvestPostSearch(HttpClient client, TimeProvider clock, RadarSettings? preferences = null)
 {
     private const int PostsPerQuery = 5;
-    private const int ActorTimeoutSeconds = 90;
     private static readonly TimeSpan Retention = TimeSpan.FromHours(48);
-    private const string Endpoint = "https://api.apify.com/v2/actors/harvestapi~linkedin-post-search/run-sync-get-dataset-items";
     private readonly RadarSettings settings = preferences ?? new();
 
     public async Task<HarvestPostBatch> SearchAsync(
-        string token, CancellationToken cancellationToken = default)
+        string token, CancellationToken cancellationToken = default, Action<ApifyRunReceipt>? report = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
 
@@ -29,27 +24,17 @@ public sealed class HarvestPostSearch(HttpClient client, TimeProvider clock, Rad
         }
 
         var resultLimit = queries.Length * PostsPerQuery;
-        var url = FormattableString.Invariant(
-            $"{Endpoint}?timeout={ActorTimeoutSeconds}&maxTotalChargeUsd={settings.GetApifyLimitUsd():F2}&limit={resultLimit}&restartOnError=false&forcePermissionLevel=LIMITED_PERMISSIONS&fields=type,linkedinUrl,content,author,postedAt,engagement");
-
-        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        var input = new
         {
-            Content = JsonContent.Create(new
-            {
-                searchQueries = queries,
-                maxPosts = PostsPerQuery,
-                postedLimit = "week",
-                sortBy = "date",
-                scrapeComments = false,
-                scrapeReactions = false,
-            }),
+            searchQueries = queries,
+            maxPosts = PostsPerQuery,
+            postedLimit = "week",
+            sortBy = "date",
+            scrapeComments = false,
+            scrapeReactions = false,
         };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
-        using var response = await client.SendAsync(request, cancellationToken);
-        response.EnsureSuccessStatusCode();
-        var rows = await response.Content.ReadFromJsonAsync<HarvestPost?[]>(cancellationToken)
-            ?? throw new JsonException("Missing HarvestAPI dataset items.");
+        var rows = await new ApifyActor(client).ReadDatasetAsync<HarvestPost>("harvestapi~linkedin-post-search", input,
+            token, settings.GetApifyLimitUsd(), resultLimit, "type,linkedinUrl,content,author,postedAt,engagement", report, cancellationToken);
 
         var posts = new Dictionary<string, HarvestPostCandidate>(StringComparer.Ordinal);
         foreach (var row in rows.Take(resultLimit))

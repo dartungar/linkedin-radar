@@ -23,7 +23,7 @@ public sealed class HarvestCommentSearchTests
         var batch = await search.SearchAsync("fixture-token", [new("post-101", PostUrl),
             new("post-102", "https://www.linkedin.com/feed/update/urn:li:activity:102/")]);
 
-        Assert.That(handler.Calls, Is.EqualTo(1));
+        Assert.That(handler.Calls, Is.EqualTo(2));
         Assert.That(batch.Received, Is.EqualTo(9));
         Assert.That(batch.Matches.Select(match => match.CommentId), Is.EqualTo(new[] { "201", "202" }));
         var first = batch.Matches[0];
@@ -72,18 +72,25 @@ public sealed class HarvestCommentSearchTests
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Calls++;
-            using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
-            var input = body.RootElement;
-            Assert.Multiple(() =>
+            if (request.Method == HttpMethod.Post)
             {
-                Assert.That(request.RequestUri!.AbsolutePath, Does.Contain("harvestapi~linkedin-post-comments"));
-                Assert.That(request.Headers.Authorization?.ToString(), Is.EqualTo("Bearer fixture-token"));
-                Assert.That(request.RequestUri.Query, Does.Contain("maxTotalChargeUsd=0.10").And.Contain("restartOnError=false"));
-                Assert.That(input.GetProperty("posts").GetArrayLength(), Is.EqualTo(2));
-                Assert.That(input.GetProperty("maxItems").GetInt32(), Is.EqualTo(5));
-                Assert.That(input.GetProperty("scrapeReplies").GetBoolean(), Is.False);
-                Assert.That(input.GetProperty("profileScraperMode").GetString(), Is.EqualTo("short"));
-            });
+                using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+                var input = body.RootElement;
+                Assert.Multiple(() =>
+                {
+                    Assert.That(request.RequestUri!.AbsolutePath, Is.EqualTo("/v2/actors/harvestapi~linkedin-post-comments/runs"));
+                    Assert.That(request.Headers.Authorization?.ToString(), Is.EqualTo("Bearer fixture-token"));
+                    Assert.That(request.RequestUri.Query, Does.Contain("maxTotalChargeUsd=0.10").And.Contain("restartOnError=false"));
+                    Assert.That(input.GetProperty("posts").GetArrayLength(), Is.EqualTo(2));
+                    Assert.That(input.GetProperty("maxItems").GetInt32(), Is.EqualTo(5));
+                    Assert.That(input.GetProperty("scrapeReplies").GetBoolean(), Is.False);
+                    Assert.That(input.GetProperty("profileScraperMode").GetString(), Is.EqualTo("short"));
+                });
+
+                return ApifyFixture.Run("SUCCEEDED");
+            }
+
+            Assert.That(request.RequestUri!.AbsolutePath, Is.EqualTo("/v2/datasets/FixtureData/items"));
 
             return new HttpResponseMessage(HttpStatusCode.Created)
             {

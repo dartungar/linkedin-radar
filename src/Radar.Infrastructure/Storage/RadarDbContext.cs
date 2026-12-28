@@ -8,6 +8,7 @@ public sealed class RadarDbContext(DbContextOptions<RadarDbContext> options) : D
     internal DbSet<StoredPost> Posts => Set<StoredPost>();
     internal DbSet<StoredCommenter> Commenters => Set<StoredCommenter>();
     internal DbSet<StoredRadarSettings> Settings => Set<StoredRadarSettings>();
+    internal DbSet<RadarRun> Runs => Set<RadarRun>();
 
     internal IQueryable<StoredPost> RecentDiscussions(DateTimeOffset now) => Posts.Where(post =>
         post.OriginalUrl != null && post.ExpiresAt > now && post.PublishedAt >= now.AddDays(-7)
@@ -49,6 +50,20 @@ public sealed class RadarDbContext(DbContextOptions<RadarDbContext> options) : D
         settings.HasKey(row => row.Id);
         settings.Property(row => row.Id).ValueGeneratedNever();
         settings.Property(row => row.Json).HasColumnType("jsonb");
+
+        var runs = modelBuilder.Entity<RadarRun>();
+        runs.ToTable("radar_runs");
+        runs.HasKey(run => run.Id);
+        runs.Property(run => run.Id).ValueGeneratedNever();
+        runs.Property(run => run.Kind).HasConversion<string>().HasMaxLength(16);
+        runs.Property(run => run.State).HasConversion<string>().HasMaxLength(16);
+        runs.Property(run => run.ApifyRunId).HasMaxLength(64);
+        runs.Property(run => run.Detail).HasMaxLength(240);
+        runs.Property<int?>("ActiveSlot").HasComputedColumnSql(
+            "CASE WHEN \"State\" IN ('Queued', 'Running') THEN 1 END", stored: true);
+        runs.HasIndex("ActiveSlot").IsUnique();
+        runs.HasIndex(run => run.RequestedAt);
+        runs.HasIndex(run => new { run.Kind, run.FinishedAt });
     }
 }
 

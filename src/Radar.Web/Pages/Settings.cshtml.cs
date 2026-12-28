@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Radar.Core;
 using Radar.Core.Discovery;
+using Radar.Web.Storage;
 
 namespace Radar.Web.Pages;
 
@@ -12,9 +13,8 @@ public sealed class SettingsModel(IConfiguration configuration, IRadarSettingsSt
     public SettingsInput Input { get; set; } = new();
 
     public bool CanSave => store is not null;
-    public bool HarvestConfigured => IsConfigured("Radar:ApifyConfigured", "APIFY_API_KEY");
-    public bool OpenAiConfigured => IsConfigured("Radar:AiKeyConfigured", "AI__APIKEY")
-        && IsConfigured("Radar:AiModelConfigured", "AI__MODEL");
+    public bool HarvestConfigured => ProviderConfiguration.HasApify(configuration);
+    public bool OpenAiConfigured => ProviderConfiguration.HasOpenAi(configuration);
 
     public async Task OnGetAsync(CancellationToken cancellationToken)
     {
@@ -94,10 +94,6 @@ public sealed class SettingsModel(IConfiguration configuration, IRadarSettingsSt
         TempData["SettingsSaved"] = true;
         return RedirectToPage();
     }
-
-    private bool IsConfigured(string flag, string variable) =>
-        string.Equals(configuration[flag], "true", StringComparison.OrdinalIgnoreCase)
-        || !string.IsNullOrWhiteSpace(configuration[variable]);
 
     private string[] ReadLines(string? text, string field, int maxLines, int maxLength)
     {

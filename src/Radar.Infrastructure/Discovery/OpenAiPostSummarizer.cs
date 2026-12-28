@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Radar.Core;
 using Radar.Core.Discovery;
@@ -64,10 +65,10 @@ public sealed class OpenAiPostSummarizer(
             return new(posts, null);
         }
 
-        SummaryPayload? payload;
+        (SummaryPayload? Payload, int? Tokens) response;
         try
         {
-            payload = await RequestAsync(pending, cancellationToken);
+            response = await RequestAsync(pending, cancellationToken);
         }
         catch (HttpRequestException error)
         {
@@ -82,9 +83,9 @@ public sealed class OpenAiPostSummarizer(
             return new(posts, "invalid model response");
         }
 
-        if (payload?.Summaries is not { } summaries)
+        if (response.Payload?.Summaries is not { } summaries)
         {
-            return new(posts, "no completed summary response");
+            return new(posts, "no completed summary response", response.Tokens);
         }
 
         foreach (var slot in summaries.OfType<SummarySlot>().GroupBy(entry => entry.Slot))
@@ -103,10 +104,11 @@ public sealed class OpenAiPostSummarizer(
             }
         }
 
-        return new(posts, null);
+        return new(posts, null, response.Tokens);
     }
 
-    private async Task<SummaryPayload?> RequestAsync(IReadOnlyList<SummaryWork> pending, CancellationToken cancellationToken)
+    private async Task<(SummaryPayload? Payload, int? Tokens)> RequestAsync(
+        IReadOnlyList<SummaryWork> pending, CancellationToken cancellationToken)
     {
         var requestBody = new Dictionary<string, object>
         {
@@ -134,7 +136,7 @@ public sealed class OpenAiPostSummarizer(
         var result = await response.Content.ReadFromJsonAsync<ApiResponse>(cancellationToken);
         if (result is not { Status: "completed", Output: { } items })
         {
-            return null;
+            return (null, result?.Usage?.TotalTokens);
         }
 
         var text = string.Concat(items.OfType<OutputItem>()
@@ -143,7 +145,7 @@ public sealed class OpenAiPostSummarizer(
             .OfType<OutputContent>()
             .Where(content => content.Type == "output_text")
             .Select(content => content.Text));
-        return text.Length == 0 ? null : JsonSerializer.Deserialize<SummaryPayload>(text, Json);
+        return (text.Length == 0 ? null : JsonSerializer.Deserialize<SummaryPayload>(text, Json), result.Usage?.TotalTokens);
     }
 
     private static string LimitSource(string text)
@@ -182,11 +184,12 @@ public sealed class OpenAiPostSummarizer(
     }
 
     private sealed record SummaryWork(int PostIndex, string Text, string CacheKey);
-    private sealed record ApiResponse(string? Status, OutputItem?[]? Output);
+    private sealed record ApiResponse(string? Status, OutputItem?[]? Output, TokenUsage? Usage);
+    private sealed record TokenUsage([property: JsonPropertyName("total_tokens")] int? TotalTokens);
     private sealed record OutputItem(string? Type, string? Role, OutputContent?[]? Content);
     private sealed record OutputContent(string? Type, string? Text);
     private sealed record SummaryPayload(SummarySlot?[]? Summaries);
     private sealed record SummarySlot(int? Slot, string? Summary);
 }
 
-public sealed record PostSummaryResult(IReadOnlyList<DigestPost> Posts, string? Error);
+public sealed record PostSummaryResult(IReadOnlyList<DigestPost> Posts, string? Error, int? ModelTokens = null);

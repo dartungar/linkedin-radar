@@ -22,7 +22,7 @@ public sealed class HarvestPostSearchTests
             {
                 Assert.That(request.Method, Is.EqualTo(HttpMethod.Post));
                 Assert.That(request.RequestUri!.GetLeftPart(UriPartial.Path), Is.EqualTo(
-                    "https://api.apify.com/v2/actors/harvestapi~linkedin-post-search/run-sync-get-dataset-items"));
+                    "https://api.apify.com/v2/actors/harvestapi~linkedin-post-search/runs"));
                 Assert.That(request.RequestUri.Query, Does.Contain("maxTotalChargeUsd=0.10"));
                 Assert.That(request.RequestUri.Query, Does.Contain("restartOnError=false"));
                 Assert.That(request.RequestUri.Query, Does.Contain("forcePermissionLevel=LIMITED_PERMISSIONS"));
@@ -49,13 +49,15 @@ public sealed class HarvestPostSearchTests
                     "https://linkedin.com.example.org/in/sample-engineer/"),
             };
             return new HttpResponseMessage(HttpStatusCode.Created) { Content = JsonContent.Create(results) };
-        });
+        }, requiresPoll: true);
         using var client = new HttpClient(handler);
         var search = new HarvestPostSearch(client, new FixedClock());
 
-        var batch = await search.SearchAsync("fixture-token");
+        var receipts = new List<ApifyRunReceipt>();
+        var batch = await search.SearchAsync("fixture-token", report: receipts.Add);
 
-        Assert.That(handler.Calls, Is.EqualTo(1));
+        Assert.That(handler.Calls, Is.EqualTo(3));
+        Assert.That(receipts, Is.EqualTo(new[] { new ApifyRunReceipt("FixtureRun", null), new ApifyRunReceipt("FixtureRun", 0.003m) }));
         Assert.That(batch.Received, Is.EqualTo(7));
         Assert.That(batch.Candidates.Select(candidate => candidate.Post.Id),
             Is.EqualTo(new[] { "linkedin:activity:101", "linkedin:activity:106" }));
@@ -109,7 +111,7 @@ public sealed class HarvestPostSearchTests
         var paused = await new HarvestPostSearch(client, new FixedClock(), settings with { ApifyLimitCents = 0 })
             .SearchAsync("fixture-token");
         Assert.That(paused.Candidates, Is.Empty);
-        Assert.That(handler.Calls, Is.EqualTo(1));
+        Assert.That(handler.Calls, Is.EqualTo(2));
     }
 
     [Test]
@@ -151,15 +153,37 @@ public sealed class HarvestPostSearchTests
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    private sealed class StubHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send)
+    private sealed class StubHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send, bool requiresPoll = false)
         : HttpMessageHandler
     {
+        private HttpResponseMessage? dataset;
         public int Calls { get; private set; }
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Calls++;
-            return send(request, cancellationToken);
+            if (request.Method == HttpMethod.Post)
+            {
+                var response = await send(request, cancellationToken);
+                if (!response.IsSuccessStatusCode)
+                {
+                    return response;
+                }
+
+                dataset = response;
+                return requiresPoll ? ApifyFixture.Run("RUNNING") : ApifyFixture.Run("SUCCEEDED", 0.003m);
+            }
+
+            Assert.That(request.Headers.Authorization?.ToString(), Is.EqualTo("Bearer fixture-token"));
+            if (request.RequestUri!.AbsolutePath == "/v2/actor-runs/FixtureRun")
+            {
+                Assert.That(request.RequestUri.Query, Does.Contain("waitForFinish=15"));
+                return ApifyFixture.Run("SUCCEEDED", 0.003m);
+            }
+
+            Assert.That(request.RequestUri.AbsolutePath, Is.EqualTo("/v2/datasets/FixtureData/items"));
+            Assert.That(request.RequestUri.Query, Does.Contain("fields=type,linkedinUrl,content"));
+            return dataset!;
         }
     }
 }

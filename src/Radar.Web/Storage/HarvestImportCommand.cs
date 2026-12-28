@@ -1,9 +1,6 @@
 using System.Data.Common;
-using System.Net;
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Radar.Core;
-using Radar.Infrastructure.Discovery;
 using Radar.Infrastructure.Storage;
 
 namespace Radar.Web.Storage;
@@ -12,9 +9,10 @@ internal static class HarvestImportCommand
 {
     public static async Task<int> RunAsync(string? connectionString, bool commentsOnly)
     {
+        var kind = commentsOnly ? RadarRunKind.Comments : RadarRunKind.Posts;
         var target = commentsOnly ? "comments" : "posts";
-        var token = Environment.GetEnvironmentVariable("APIFY_API_KEY");
-        if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(connectionString))
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("APIFY_API_KEY"))
+            || string.IsNullOrWhiteSpace(connectionString))
         {
             return Fail($"Set APIFY_API_KEY and CONNECTIONSTRINGS__RADAR before importing HarvestAPI {target}.");
         }
@@ -28,94 +26,49 @@ internal static class HarvestImportCommand
                 return Fail($"Apply the Radar database migrations before importing {target}.");
             }
 
-            var settings = await new PostgresRadarSettingsStore(database).ReadAsync();
-            if (settings.ApifyLimitCents == 0)
+            var clock = TimeProvider.System;
+            var runs = new PostgresRunStore(database, clock);
+            var id = Guid.NewGuid();
+            if (!await runs.EnqueueAsync(id, kind))
             {
-                Console.WriteLine("Apify imports are paused in Radar settings.");
-                return 0;
+                return Fail("Another import is queued or running. Check Radar’s Runs page.");
             }
 
-            using var client = CreateClient(TimeSpan.FromSeconds(110), 1_048_576);
-            if (commentsOnly)
+            var stopAt = clock.GetUtcNow().AddMinutes(5).AddSeconds(10);
+            while (clock.GetUtcNow() < stopAt)
             {
-                return await ImportCommentsAsync(database, client, token.Trim(), settings);
+                if (await runs.ClaimAsync(id) is { } claim)
+                {
+                    await new ImportRunExecutor(database, runs, clock).ExecuteAsync(claim, CancellationToken.None);
+                }
+
+                var run = await runs.ReadAsync(id);
+                if (run is not null && run.State is not (RadarRunState.Queued or RadarRunState.Running))
+                {
+                    Console.WriteLine($"Radar run {id} · {run.State}.");
+                    if (run.Detail is { } detail)
+                    {
+                        Console.WriteLine(detail);
+                    }
+
+                    if (run.Received is { } received && run.Imported is { } imported)
+                    {
+                        Console.WriteLine($"HarvestAPI returned {received} {target}. Stored or refreshed {imported}.");
+                    }
+
+                    return run.State == RadarRunState.Failed ? 1 : 0;
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(2));
             }
 
-            var search = new HarvestPostSearch(client, TimeProvider.System, settings);
-            var batch = await search.SearchAsync(token.Trim());
-            var result = await SummarizeAsync(database, batch, settings.NewSummariesPerImport);
-            if (result.Error is { } error)
-            {
-                Console.Error.WriteLine($"OpenAI summaries unavailable ({error}). Posts without a summary will show links.");
-            }
-
-            await PostImport.ImportAsync(database, result.Posts);
-            var summarized = result.Posts.Count(post => post.SummaryCacheKey is not null);
-            Console.WriteLine(FormattableString.Invariant(
-                $"HarvestAPI returned {batch.Received} results. Stored or refreshed {result.Posts.Count} posts with {summarized} summaries. Apify run cap ${settings.GetApifyLimitUsd():F2}."));
-            return 0;
+            return Fail("The import is still present in the Runs page. Check it before retrying.");
         }
-        catch (HttpRequestException error)
+        catch (Exception error) when (error is DbException or DbUpdateException or TimeoutException)
         {
-            var reason = error.StatusCode is { } status ? $"HTTP {(int)status}" : "connection failed";
-            return Fail($"HarvestAPI request failed ({reason}). Check Apify Runs before retrying.");
-        }
-        catch (OperationCanceledException)
-        {
-            return Fail("HarvestAPI request timed out. Check Apify Runs before retrying.");
-        }
-        catch (JsonException)
-        {
-            return Fail($"HarvestAPI returned an invalid dataset response. No {target} were imported.");
-        }
-        catch (Exception error) when (error is DbException or DbUpdateException)
-        {
-            return Fail("Could not read or update the Radar database. Check the database and Apify Runs before retrying.");
+            return Fail("Could not read or update the Radar database. Check the database and Runs before retrying.");
         }
     }
-
-    private static async Task<int> ImportCommentsAsync(RadarDbContext database, HttpClient client, string token, RadarSettings settings)
-    {
-        var clock = TimeProvider.System;
-        var discussions = await CommentImport.ReadDiscussionsAsync(database, clock.GetUtcNow());
-        if (discussions.Count == 0)
-        {
-            Console.WriteLine("No current discussions to check for comments. Import posts first.");
-            return 0;
-        }
-
-        var batch = await new HarvestCommentSearch(client, clock, settings).SearchAsync(token, discussions);
-        var count = await CommentImport.ImportAsync(database, batch.Matches, clock.GetUtcNow());
-        Console.WriteLine(FormattableString.Invariant(
-            $"HarvestAPI returned {batch.Received} comments from {discussions.Count} requested discussions. Stored or refreshed {count} matching comments. Apify run cap ${settings.GetApifyLimitUsd():F2}."));
-        return 0;
-    }
-
-    private static async Task<PostSummaryResult> SummarizeAsync(
-        RadarDbContext database, HarvestPostBatch batch, int maxNewSummaries)
-    {
-        var model = Environment.GetEnvironmentVariable("AI__MODEL")?.Trim();
-        var key = Environment.GetEnvironmentVariable("AI__APIKEY")?.Trim();
-        if (batch.Candidates.Count == 0 || string.IsNullOrWhiteSpace(model) || string.IsNullOrWhiteSpace(key))
-        {
-            return new PostSummaryResult(batch.Candidates.Select(candidate => candidate.Post).ToArray(), null);
-        }
-
-        var ids = batch.Candidates.Select(candidate => candidate.Post.Id).ToArray();
-        var cache = await PostImport.ReadSummaryCacheAsync(database, ids, TimeProvider.System.GetUtcNow());
-        using var client = CreateClient(TimeSpan.FromSeconds(45), 131_072);
-        return await new OpenAiPostSummarizer(client, model, key, maxNewSummaries).SummarizeAsync(batch.Candidates, cache);
-    }
-
-    private static HttpClient CreateClient(TimeSpan timeout, int responseLimit) => new(new SocketsHttpHandler
-    {
-        AllowAutoRedirect = false,
-        AutomaticDecompression = DecompressionMethods.All,
-    })
-    {
-        Timeout = timeout,
-        MaxResponseContentBufferSize = responseLimit,
-    };
 
     private static int Fail(string message)
     {
