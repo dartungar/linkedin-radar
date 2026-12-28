@@ -1,0 +1,128 @@
+@page "/settings"
+@using Radar.Core.Discovery
+@model SettingsModel
+@{
+    ViewData["Title"] = "Settings";
+}
+
+<header class="today-header">
+    <h1>Settings</h1>
+    <a class="quiet-button" asp-page="/Today">Back to Today</a>
+</header>
+
+@if (TempData["SettingsSaved"] is true)
+{
+    <p class="review-notice" role="status">Settings saved.</p>
+}
+@if (!Model.CanSave)
+{
+    <p class="review-notice">Connect PostgreSQL to save settings.</p>
+}
+<form method="post" class="settings-form">
+    <div asp-validation-summary="All" class="form-error" role="alert"></div>
+    <fieldset class="settings-fields" disabled="@(!Model.CanSave)">
+        <div class="settings-grid">
+            <section class="settings-card" aria-labelledby="discovery-heading">
+                <h2 id="discovery-heading">Discussion topics</h2>
+                <p class="field-hint">Topic changes and exclusions apply on the next import.</p>
+                <fieldset class="topic-options">
+                    <legend>Topics to search</legend>
+                    @for (var index = 0; index < BackendTopics.Presets.Count; index++)
+                    {
+                        var topic = BackendTopics.Presets[index];
+                        var id = $"topic-{index}";
+                        <label class="topic-option" for="@id">
+                            <input id="@id" type="checkbox" name="Input.Topics" value="@topic.Name"
+                                   checked="@Model.Input.Topics.Contains(topic.Name)" />
+                            <span>@topic.Name@if (topic.Name == BackendTopics.Frontend)
+                                { <small>Secondary</small> }</span>
+                        </label>
+                    }
+                </fieldset>
+
+                <label asp-for="Input.CustomTopics">Additional search phrases</label>
+                <textarea asp-for="Input.CustomTopics" rows="3" aria-describedby="custom-topic-hint"></textarea>
+                <p id="custom-topic-hint" class="field-hint">Up to four phrases, one per line.</p>
+
+                <label asp-for="Input.ExcludedPhrases">Excluded phrases</label>
+                <textarea asp-for="Input.ExcludedPhrases" rows="3" aria-describedby="excluded-hint"></textarea>
+                <p id="excluded-hint" class="field-hint">One phrase per line. Matches are skipped before summarization.</p>
+            </section>
+
+            <section class="settings-card" aria-labelledby="import-heading">
+                <h2 id="import-heading">Display and import limits</h2>
+                <label asp-for="Input.TimeZoneId">Time zone</label>
+                <input asp-for="Input.TimeZoneId" list="time-zones" aria-describedby="time-zone-hint" />
+                <datalist id="time-zones">
+                    @foreach (var zone in TimeZoneInfo.GetSystemTimeZones())
+                    {
+                        <option value="@zone.Id"></option>
+                    }
+                </datalist>
+                <p id="time-zone-hint" class="field-hint">Used on Today and in review history.</p>
+
+                <label asp-for="Input.ApifyLimitCents">Apify cap per import (US cents)</label>
+                <input asp-for="Input.ApifyLimitCents" min="0" max="100" aria-describedby="cap-hint" />
+                <p id="cap-hint" class="field-hint">Applies to each post or comment import. Enter 0 to pause Apify.</p>
+
+                <label asp-for="Input.NewSummariesPerImport">New OpenAI summaries per import</label>
+                <input asp-for="Input.NewSummariesPerImport" min="0" max="5" aria-describedby="summaries-hint" />
+                <p id="summaries-hint" class="field-hint">Enter 0 to use existing summaries and links.</p>
+
+                <h3>Providers</h3>
+                <dl class="provider-list">
+                    <div>
+                        <dt>HarvestAPI via Apify</dt>
+                        <dd>Post and comment imports · @(Model.HarvestConfigured ? "Configured" : "Needs configuration")</dd>
+                    </div>
+                    <div>
+                        <dt>OpenAI</dt>
+                        <dd>Post summaries · @(Model.OpenAiConfigured ? "Configured" : "Needs configuration")</dd>
+                    </div>
+                </dl>
+            </section>
+
+            <section class="settings-card" aria-labelledby="people-preferences-heading">
+                <h2 id="people-preferences-heading">People and writing</h2>
+                <p class="field-hint">Saved for profile search, watchlist imports and writing ideas.</p>
+
+                <label asp-for="Input.Roles">Target roles</label>
+                <textarea asp-for="Input.Roles" rows="4" aria-describedby="roles-hint"></textarea>
+                <p id="roles-hint" class="field-hint">One role per line.</p>
+
+                <label asp-for="Input.Regions">Regions</label>
+                <textarea asp-for="Input.Regions" rows="2" aria-describedby="region-hint"></textarea>
+                <p id="region-hint" class="field-hint">One region per line. Leave blank for any location.</p>
+
+                <label asp-for="Input.Watchlist">Watchlist</label>
+                <textarea asp-for="Input.Watchlist" rows="3" aria-describedby="watchlist-hint"></textarea>
+                <p id="watchlist-hint" class="field-hint">One LinkedIn profile URL per line.</p>
+
+                <label asp-for="Input.ExperienceNotes">Experience notes</label>
+                <textarea asp-for="Input.ExperienceNotes" rows="4" aria-describedby="notes-hint"></textarea>
+                <p id="notes-hint" class="field-hint">Your own examples and lessons to draw on for writing ideas.</p>
+            </section>
+
+            <section class="settings-card" aria-labelledby="schedule-heading">
+                <h2 id="schedule-heading">Schedule</h2>
+                <p class="field-hint">Times use the time zone above. Imports currently run on demand.</p>
+
+                <label asp-for="Input.CollectionIntervalHours">Hours between imports</label>
+                <input asp-for="Input.CollectionIntervalHours" min="1" max="24" />
+
+                <label asp-for="Input.PeopleSearchTime">Daily profile search</label>
+                <input asp-for="Input.PeopleSearchTime" type="time" asp-format="{0:HH:mm}" />
+
+                <label asp-for="Input.DigestTime">Daily digest</label>
+                <input asp-for="Input.DigestTime" type="time" asp-format="{0:HH:mm}" />
+
+                <label asp-for="Input.MondayIdeasTime">Monday writing ideas</label>
+                <input asp-for="Input.MondayIdeasTime" type="time" asp-format="{0:HH:mm}" />
+            </section>
+        </div>
+        @if (Model.CanSave)
+        {
+            <button type="submit" class="primary-button settings-save">Save settings</button>
+        }
+    </fieldset>
+</form>

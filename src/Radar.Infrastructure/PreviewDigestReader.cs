@@ -39,12 +39,12 @@ public sealed class PreviewDigestReader(TimeProvider clock) : ITodayDigestReader
         ],
         People:
         [
-            new("Mira Voss", "Senior backend engineer", "Author",
-                "Explained where duplicates arise between a database commit and a broker acknowledgement."),
-            new("Theo Byrne", "Staff software engineer", "Commenter",
-                "Suggested tracking connection pool waits alongside request latency."),
-            new("Rina Cole", "Engineering manager", "Direct search",
-                "Leads a team modernizing internal .NET applications and managing phased cutovers.")
+            new("Mira Voss", "Senior backend engineer", null,
+                [new(PersonDiscoveryPath.Author, "Explained where duplicates arise between a database commit and a broker acknowledgement.")]),
+            new("Theo Byrne", "Staff software engineer", null,
+                [new(PersonDiscoveryPath.Commenter, "Suggested tracking connection pool waits alongside request latency.")]),
+            new("Rina Cole", "Engineering manager", null,
+                [new(PersonDiscoveryPath.DirectSearch, "Leads a team modernizing internal .NET applications and managing phased cutovers.")])
         ],
         Idea: new("The gap between a database commit and a RabbitMQ acknowledgement",
             "Walk through a crash at that point in the delivery path. Show how to reproduce a duplicate and where an idempotency check belongs."),

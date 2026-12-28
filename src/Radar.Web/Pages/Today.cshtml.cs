@@ -3,11 +3,9 @@ using Radar.Core;
 
 namespace Radar.Web.Pages;
 
-public sealed class TodayModel(ITodayDigestReader reader, TimeProvider clock, IPostReviewStore? reviews = null) : PageModel
+public sealed class TodayModel(ITodayDigestReader reader, DisplayClock clock, IPostReviewStore? reviews = null) : PageModel
 {
-    private static readonly TimeZoneInfo DisplayTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Tbilisi");
-
-    public DateTimeOffset DisplayDate => ToLocal(clock.GetUtcNow());
+    public DateTimeOffset DisplayDate { get; private set; }
 
     public TodayDigest Digest { get; private set; } = new([], [], null, true);
 
@@ -15,6 +13,7 @@ public sealed class TodayModel(ITodayDigestReader reader, TimeProvider clock, IP
 
     public async Task OnGetAsync(CancellationToken cancellationToken)
     {
+        DisplayDate = await clock.ToLocalAsync(clock.UtcNow, cancellationToken);
         Digest = reader.Read();
         if (reviews is not null)
         {
@@ -22,6 +21,4 @@ public sealed class TodayModel(ITodayDigestReader reader, TimeProvider clock, IP
             Digest = isPreview ? Digest with { Posts = pending } : new TodayDigest(pending, people, null, false);
         }
     }
-
-    public static DateTimeOffset ToLocal(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, DisplayTimeZone);
 }

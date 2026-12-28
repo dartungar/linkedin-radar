@@ -13,9 +13,12 @@
             <a class="wordmark" asp-page="/Today">LinkedIn Radar</a>
             @if (User.Identity?.IsAuthenticated == true)
             {
-                <form method="post" asp-page="/Logout">
-                    <button class="quiet-button" type="submit">Sign out</button>
-                </form>
+                <nav class="site-actions" aria-label="Account">
+                    <a asp-page="/Settings">Settings</a>
+                    <form method="post" asp-page="/Logout">
+                        <button class="quiet-button" type="submit">Sign out</button>
+                    </form>
+                </nav>
             }
         </div>
     </header>

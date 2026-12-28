@@ -22,6 +22,46 @@ namespace Radar.Infrastructure.Storage.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Radar.Infrastructure.Storage.StoredCommenter", b =>
+                {
+                    b.Property<string>("PostId")
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("CommentId")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("CommentUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Headline")
+                        .IsRequired()
+                        .HasMaxLength(180)
+                        .HasColumnType("character varying(180)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("ProfileUrl")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Topic")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("PostId", "CommentId");
+
+                    b.ToTable("commenters", (string)null);
+                });
+
             modelBuilder.Entity("Radar.Infrastructure.Storage.StoredPost", b =>
                 {
                     b.Property<string>("Id")
@@ -39,6 +79,9 @@ namespace Radar.Infrastructure.Storage.Migrations
                     b.Property<string>("AuthorProfileUrl")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<int?>("CommentCount")
+                        .HasColumnType("integer");
 
                     b.Property<DateTimeOffset?>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
@@ -99,6 +142,34 @@ namespace Radar.Infrastructure.Storage.Migrations
 
                             t.HasCheckConstraint("valid_review_state", "\"ReviewState\" IN ('Pending', 'Saved', 'Dismissed')");
                         });
+                });
+
+            modelBuilder.Entity("Radar.Infrastructure.Storage.StoredRadarSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Json")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("radar_settings", null, t =>
+                        {
+                            t.HasCheckConstraint("single_radar_settings", "\"Id\" = 1");
+                        });
+                });
+
+            modelBuilder.Entity("Radar.Infrastructure.Storage.StoredCommenter", b =>
+                {
+                    b.HasOne("Radar.Infrastructure.Storage.StoredPost", "Post")
+                        .WithMany()
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Post");
                 });
 #pragma warning restore 612, 618
         }

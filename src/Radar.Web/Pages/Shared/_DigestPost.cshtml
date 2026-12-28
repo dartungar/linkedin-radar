@@ -1,5 +1,5 @@
 @model Radar.Core.DigestPost
-@inject TimeProvider Clock
+@inject Radar.Web.DisplayClock Clock
 
 @if (Model.OriginalUrl is null)
 {
@@ -10,8 +10,9 @@
     @Model.Author <span aria-hidden="true">·</span>
     @if (Model.PublishedAt is { } published)
     {
-        <time datetime="@published.ToString("O")">@TodayModel.ToLocal(published).ToString("MMM d, HH:mm")</time>
-        @if (Model.OriginalUrl is not null && published < Clock.GetUtcNow().AddHours(-48))
+        var local = await Clock.ToLocalAsync(published, Context.RequestAborted);
+        <time datetime="@published.ToString("O")">@local.ToString("MMM d, HH:mm")</time>
+        @if (Model.OriginalUrl is not null && published < Clock.UtcNow.AddHours(-48))
         {
             <span> · Older post</span>
         }

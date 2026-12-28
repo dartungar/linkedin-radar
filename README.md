@@ -33,7 +33,7 @@ For a .NET run against an existing PostgreSQL instance, set `CONNECTIONSTRINGS__
 
 HarvestAPI via Apify is the selected provider for the first live digest. Prioritize .NET, backend engineering, microservices, software architecture, ASP.NET Core, SQL Server (MSSQL), and PostgreSQL. Angular and other frontend topics are secondary and have no reserved slots in Today.
 
-The importer searches RabbitMQ delivery, ASP.NET Core performance, .NET backend work, architecture, SQL Server, and PostgreSQL. It requests the past week, stores eligible results by canonical post ID, and shows the newest pending posts first. Today marks posts older than 48 hours. The Apify request caps each manual run at $0.10 and requests up to five posts per query. [HarvestAPI input schema](https://apify.com/harvestapi/linkedin-post-search/input-schema), [Apify run options](https://docs.apify.com/api/v2/actor-run-sync-get-dataset-items-post)
+The default searches cover RabbitMQ delivery, ASP.NET Core performance, .NET backend work, architecture, SQL Server, and PostgreSQL. The importer requests the past week, stores eligible results by canonical post ID, and shows the newest pending backend posts first. Today marks posts older than 48 hours. Each Apify import defaults to a $0.10 cap and requests up to five posts per query. [HarvestAPI input schema](https://apify.com/harvestapi/linkedin-post-search/input-schema), [Apify run options](https://docs.apify.com/api/v2/actor-run-sync-get-dataset-items-post)
 
 ### Import posts
 
@@ -46,7 +46,17 @@ docker compose run --rm --build harvest-import
 
 Today shows sample data when there are no current imported posts. Imported records expire 48 hours after first import. Repeat imports preserve Save and Dismiss state for those records. Radar hides expired posts immediately and removes them periodically while the web app is running. If a request fails or times out, check Apify Runs before retrying.
 
-People to review shows up to three distinct authors from the current imported posts. Each entry links to the profile supplied by HarvestAPI and the discussion that surfaced it.
+### Discover people
+
+People to review shows up to three distinct people from current discussions. Open **Browse people** to filter authors and commenters. Radar merges entries by LinkedIn profile URL and shows the evidence for each discovery path.
+
+Author profiles come with the post import. To look for commenters, run this after importing posts.
+
+```sh
+docker compose run --rm --build harvest-import --import-comments
+```
+
+This checks up to five top-level comments each on ten current discussions, with the current Apify cap applied to this run. Radar checks discussions with more known replies first, matches comments against the selected topics, and stores the profile, matched topic, and source link. Comment text is processed in memory. The evidence expires with its parent post. [HarvestAPI comment actor input](https://apify.com/harvestapi/linkedin-post-comments/input-schema), [Apify run options](https://docs.apify.com/api/v2/actor-run-sync-get-dataset-items-post)
 
 ### OpenAI summaries
 
@@ -56,4 +66,8 @@ The importer holds the body in memory and writes the generated summary and post 
 
 With an existing database, set `CONNECTIONSTRINGS__RADAR` and `APIFY_API_KEY` in the process environment. For summaries, set `AI__MODEL` and `AI__APIKEY` there as well. Apply migrations first, then run `dotnet run --project src/Radar.Web -- --import-harvest`.
 
-Scheduled imports, comments, watchlist discovery, and people search are later milestones.
+## Settings
+
+Open `/settings` after signing in to edit topics, add search phrases, exclude phrases, set your time zone, and adjust the per-import Apify cap and the number of new OpenAI summaries. Settings are saved in PostgreSQL. The time zone applies immediately. Topic, phrase, and limit changes apply to future imports. A cap of zero pauses Apify, and a summary limit of zero reuses cached summaries without requesting new ones. Provider status shows whether credentials are configured for the importer.
+
+Target roles, regions, watchlist profiles, experience notes, and schedule preferences are saved for their upcoming features. Imports currently run on demand.

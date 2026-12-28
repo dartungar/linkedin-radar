@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Radar.Core;
+using Radar.Core.Discovery;
 
 namespace Radar.Infrastructure.Storage;
 
@@ -15,11 +16,20 @@ public sealed class PostgresPostReviewStore(RadarDbContext database, TimeProvide
         pending = isPreview
             ? pending.Where(post => post.OriginalUrl == null)
             : pending.Where(post => post.OriginalUrl != null && post.PublishedAt >= now.AddDays(-7));
-        var ordered = pending.OrderByDescending(post => post.PublishedAt.HasValue).ThenByDescending(post => post.PublishedAt);
+        var ordered = pending.OrderBy(post => post.Topic == BackendTopics.Frontend)
+            .ThenByDescending(post => post.PublishedAt.HasValue).ThenByDescending(post => post.PublishedAt);
 
         var posts = await ReadPostsAsync(ordered, limit, cancellationToken);
-        IReadOnlyList<DigestPerson> people = isPreview ? [] : await ListAuthorsAsync(current, now.AddDays(-7), cancellationToken);
+        IReadOnlyList<DigestPerson> people = isPreview ? [] : await ReadPeopleAsync(now, 3, null, cancellationToken);
         return (posts, people, isPreview);
+    }
+
+    public async Task<(IReadOnlyList<DigestPerson> People, bool IsPreview)> ListPeopleAsync(
+        int limit, PersonDiscoveryPath? path, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        var isPreview = !await VisiblePosts(now).AnyAsync(post => post.OriginalUrl != null, cancellationToken);
+        return (isPreview ? [] : await ReadPeopleAsync(now, limit, path, cancellationToken), isPreview);
     }
 
     public async Task<IReadOnlyList<DigestPost>> ListAsync(
@@ -47,31 +57,39 @@ public sealed class PostgresPostReviewStore(RadarDbContext database, TimeProvide
     private IQueryable<StoredPost> VisiblePosts(DateTimeOffset now) =>
         database.Posts.Where(post => post.ExpiresAt == null || post.ExpiresAt > now);
 
-    private static async Task<IReadOnlyList<DigestPerson>> ListAuthorsAsync(
-        IQueryable<StoredPost> current, DateTimeOffset cutoff, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<DigestPerson>> ReadPeopleAsync(
+        DateTimeOffset now, int limit, PersonDiscoveryPath? path, CancellationToken cancellationToken)
     {
-        var candidates = current.Where(post => post.AuthorProfileUrl != null && post.OriginalUrl != null
-                && post.ReviewState != PostReviewState.Dismissed && post.PublishedAt >= cutoff
-                && post.Author != "Unknown author" && post.Author != "")
-            .OrderByDescending(post => post.PublishedAt).ThenBy(post => post.Id)
-            .Select(post => new { post.Author, post.AuthorHeadline, post.AuthorProfileUrl, post.OriginalUrl, post.Topic });
+        var discussions = database.RecentDiscussions(now);
+        var authors = await discussions.Where(post => post.AuthorProfileUrl != null && post.Author != "Unknown author" && post.Author != "")
+            .Select(post => new PersonSighting(post.AuthorProfileUrl!, post.Author, post.AuthorHeadline ?? "",
+                post.PublishedAt!.Value, post.Topic, post.OriginalUrl!, PersonDiscoveryPath.Author, false))
+            .ToListAsync(cancellationToken);
 
-        var people = new List<DigestPerson>(3);
-        var profiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        await foreach (var candidate in candidates.AsAsyncEnumerable().WithCancellation(cancellationToken))
-        {
-            if (profiles.Add(candidate.AuthorProfileUrl!))
-            {
-                people.Add(new DigestPerson(candidate.Author, candidate.AuthorHeadline ?? "", "Post author",
-                    $"Posted about {candidate.Topic}.", candidate.AuthorProfileUrl, candidate.OriginalUrl));
-                if (people.Count == 3)
-                {
-                    break;
-                }
-            }
-        }
+        var commenters = await database.Commenters.Join(discussions, comment => comment.PostId, post => post.Id,
+                (comment, post) => new PersonSighting(comment.ProfileUrl, comment.Name, comment.Headline, comment.CreatedAt,
+                    comment.Topic, comment.CommentUrl ?? post.OriginalUrl!, PersonDiscoveryPath.Commenter, comment.CommentUrl != null))
+            .ToListAsync(cancellationToken);
 
-        return people;
+        return authors.Concat(commenters)
+            .OrderByDescending(sighting => sighting.At)
+            .ThenBy(sighting => sighting.Url, StringComparer.Ordinal)
+            .GroupBy(sighting => sighting.ProfileUrl, StringComparer.OrdinalIgnoreCase)
+            .Where(group => path is null || group.Any(sighting => sighting.Path == path))
+            .OrderByDescending(group => group.Any(sighting => sighting.Topic != BackendTopics.Frontend))
+            .ThenByDescending(group => group.Select(sighting => sighting.Path).Distinct().Count())
+            .Take(limit)
+            .Select(group => new DigestPerson(group.First().Name,
+                group.Select(sighting => sighting.Role).FirstOrDefault(role => role.Length != 0) ?? "", group.Key,
+                group.DistinctBy(sighting => sighting.Path).Select(sighting => sighting.ToEvidence()).ToArray()))
+            .ToArray();
+    }
+
+    private sealed record PersonSighting(string ProfileUrl, string Name, string Role, DateTimeOffset At,
+        string Topic, string Url, PersonDiscoveryPath Path, bool OpensComment)
+    {
+        public PersonEvidence ToEvidence() => new(Path, Path == PersonDiscoveryPath.Author
+            ? $"Posted about {Topic}." : $"Comment mentions {Topic}.", Url, OpensComment);
     }
 
     private static Task<List<DigestPost>> ReadPostsAsync(

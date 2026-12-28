@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using NUnit.Framework;
+using Radar.Core;
 using Radar.Infrastructure.Discovery;
 
 namespace Radar.Tests;
@@ -38,7 +39,7 @@ public sealed class HarvestPostSearchTests
             {
                 Row("https://de.linkedin.com/posts/sample_rabbitmq-activity-101-xyz?utm_source=test",
                     "RabbitMQ retries after a worker restart. " + new string('x', 500), Now.AddHours(-3),
-                    "https://de.linkedin.com/in/sample-engineer/?utm_source=example"),
+                    "https://de.linkedin.com/in/sample-engineer/?utm_source=example", commentCount: 2),
                 Row("https://www.linkedin.com/feed/update/urn:li:activity:101/", "RabbitMQ retries", Now.AddHours(-3)),
                 Row("https://linkedin.com.example.org/feed/update/urn:li:activity:102/", ".NET backend workers", Now),
                 Row("https://www.linkedin.com/feed/update/urn:li:activity:103/", "Angular standalone components", Now),
@@ -69,10 +70,46 @@ public sealed class HarvestPostSearchTests
             Assert.That(post.Topic, Is.EqualTo("Microservices · RabbitMQ"));
             Assert.That(post.AuthorProfileUrl, Is.EqualTo("https://www.linkedin.com/in/sample-engineer/"));
             Assert.That(post.AuthorHeadline, Is.EqualTo("Backend engineer"));
+            Assert.That(post.CommentCount, Is.EqualTo(2));
             Assert.That(batch.Candidates[1].Post.Topic, Is.EqualTo("PostgreSQL"));
             Assert.That(batch.Candidates[1].Post.AuthorProfileUrl, Is.Null);
             Assert.That(batch.Candidates[1].Post.AuthorHeadline, Is.Null);
+            Assert.That(batch.Candidates[1].Post.CommentCount, Is.Null);
         });
+    }
+
+    [Test]
+    public async Task UsesSavedTopicsAndLimitAndExcludesPhrasesBeforeReturningCandidates()
+    {
+        var handler = new StubHandler(async (request, cancellationToken) =>
+        {
+            using var payload = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+            var queries = payload.RootElement.GetProperty("searchQueries").EnumerateArray().Select(query => query.GetString()).ToArray();
+            Assert.That(queries, Is.EqualTo(new[] { "\"OpenTelemetry\"" }));
+            Assert.That(request.RequestUri!.Query, Does.Contain("maxTotalChargeUsd=0.24"));
+            return new HttpResponseMessage(HttpStatusCode.Created)
+            {
+                Content = JsonContent.Create(new[]
+                {
+                    Row("https://www.linkedin.com/feed/update/urn:li:activity:101/", "OpenTelemetry trace sampling", Now),
+                    Row("https://www.linkedin.com/feed/update/urn:li:activity:102/", "RabbitMQ retries", Now),
+                    Row("https://www.linkedin.com/feed/update/urn:li:activity:103/", "OpenTelemetry SPONSORED POST", Now),
+                }),
+            };
+        });
+        using var client = new HttpClient(handler);
+        var settings = new RadarSettings { Topics = [], CustomTopics = ["OpenTelemetry"],
+            ExcludedPhrases = ["sponsored post"], ApifyLimitCents = 24 };
+        var search = new HarvestPostSearch(client, new FixedClock(), settings);
+
+        var batch = await search.SearchAsync("fixture-token");
+
+        Assert.That(batch.Candidates.Select(candidate => candidate.Post.Id), Is.EqualTo(new[] { "linkedin:activity:101" }));
+        Assert.That(batch.Candidates.Single().Post.Topic, Is.EqualTo("OpenTelemetry"));
+        var paused = await new HarvestPostSearch(client, new FixedClock(), settings with { ApifyLimitCents = 0 })
+            .SearchAsync("fixture-token");
+        Assert.That(paused.Candidates, Is.Empty);
+        Assert.That(handler.Calls, Is.EqualTo(1));
     }
 
     [Test]
@@ -99,13 +136,14 @@ public sealed class HarvestPostSearchTests
         Assert.That(handler.Calls, Is.EqualTo(1));
     }
 
-    private static object Row(string url, string text, DateTimeOffset date, string? authorUrl = null) => new
+    private static object Row(string url, string text, DateTimeOffset date, string? authorUrl = null, int? commentCount = null) => new
     {
         type = "post",
         linkedinUrl = url,
         content = text,
         author = new { name = "Sample author", linkedinUrl = authorUrl, info = "Backend engineer" },
         postedAt = new { date = date.ToString("O") },
+        engagement = new { comments = commentCount },
     };
 
     private sealed class FixedClock : TimeProvider

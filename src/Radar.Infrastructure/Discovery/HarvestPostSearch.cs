@@ -7,13 +7,13 @@ using Radar.Core.Discovery;
 
 namespace Radar.Infrastructure.Discovery;
 
-public sealed class HarvestPostSearch(HttpClient client, TimeProvider clock)
+public sealed class HarvestPostSearch(HttpClient client, TimeProvider clock, RadarSettings? preferences = null)
 {
-    public const decimal ChargeLimitUsd = 0.10m;
     private const int PostsPerQuery = 5;
     private const int ActorTimeoutSeconds = 90;
     private static readonly TimeSpan Retention = TimeSpan.FromHours(48);
     private const string Endpoint = "https://api.apify.com/v2/actors/harvestapi~linkedin-post-search/run-sync-get-dataset-items";
+    private readonly RadarSettings settings = preferences ?? new();
 
     public async Task<HarvestPostBatch> SearchAsync(
         string token, CancellationToken cancellationToken = default)
@@ -22,15 +22,21 @@ public sealed class HarvestPostSearch(HttpClient client, TimeProvider clock)
 
         var now = clock.GetUtcNow();
         var expiry = now.Add(Retention);
-        var resultLimit = BackendTopics.SearchQueries.Count * PostsPerQuery;
+        var queries = BackendTopics.GetSearchQueries(settings);
+        if (queries.Length == 0 || settings.ApifyLimitCents == 0)
+        {
+            return new HarvestPostBatch(0, []);
+        }
+
+        var resultLimit = queries.Length * PostsPerQuery;
         var url = FormattableString.Invariant(
-            $"{Endpoint}?timeout={ActorTimeoutSeconds}&maxTotalChargeUsd={ChargeLimitUsd}&limit={resultLimit}&restartOnError=false&forcePermissionLevel=LIMITED_PERMISSIONS&fields=type,linkedinUrl,content,author,postedAt");
+            $"{Endpoint}?timeout={ActorTimeoutSeconds}&maxTotalChargeUsd={settings.GetApifyLimitUsd():F2}&limit={resultLimit}&restartOnError=false&forcePermissionLevel=LIMITED_PERMISSIONS&fields=type,linkedinUrl,content,author,postedAt,engagement");
 
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = JsonContent.Create(new
             {
-                searchQueries = BackendTopics.SearchQueries,
+                searchQueries = queries,
                 maxPosts = PostsPerQuery,
                 postedLimit = "week",
                 sortBy = "date",
@@ -57,7 +63,7 @@ public sealed class HarvestPostSearch(HttpClient client, TimeProvider clock)
         return new HarvestPostBatch(rows.Length, posts.Values.ToArray());
     }
 
-    private static HarvestPostCandidate? Normalize(HarvestPost? item, DateTimeOffset now, DateTimeOffset expiry)
+    private HarvestPostCandidate? Normalize(HarvestPost? item, DateTimeOffset now, DateTimeOffset expiry)
     {
         if (item is null || item.Type is not (null or "post")
             || LinkedInLinks.GetIdentity(item.LinkedInUrl, LinkKind.Post) is not { Length: <= 100 } identity
@@ -69,49 +75,31 @@ public sealed class HarvestPostSearch(HttpClient client, TimeProvider clock)
             return null;
         }
 
-        var text = PlainText(item.Content);
-        var topic = BackendTopics.Identify(text);
+        var text = HarvestText.PlainText(item.Content);
+        var topic = BackendTopics.Identify(text, settings);
         if (topic is null)
         {
             return null;
         }
 
-        var author = PlainText(item.Author?.Name ?? "");
+        var author = HarvestText.DisplayText(item.Author?.Name, 100);
         var profileUrl = LinkedInLinks.GetProfileUrl(item.Author?.LinkedInUrl);
-        var headline = profileUrl is null ? null : Shorten(PlainText(item.Author?.Info ?? ""), 180);
+        var headline = profileUrl is null ? null : HarvestText.DisplayText(item.Author?.Info, 180);
         var post = new DigestPost($"linkedin:{identity}", topic, topic,
-            author.Length == 0 ? "Unknown author" : Shorten(author, 100), publishedAt.ToUniversalTime(),
+            author.Length == 0 ? "Unknown author" : author, publishedAt.ToUniversalTime(),
             "", $"Matched {topic} terms.", "",
             $"https://www.linkedin.com/feed/update/urn:li:{identity}/", expiry,
-            AuthorProfileUrl: profileUrl, AuthorHeadline: headline);
+            AuthorProfileUrl: profileUrl, AuthorHeadline: headline,
+            CommentCount: item.Engagement?.Comments is >= 0 ? item.Engagement.Comments : null);
         return new HarvestPostCandidate(post, text);
     }
 
-    private static string PlainText(string text) => string.Join(' ',
-        string.Concat(text.Where(character => !char.IsControl(character) || char.IsWhiteSpace(character)))
-            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-    private static string Shorten(string text, int length)
-    {
-        if (text.Length <= length)
-        {
-            return text;
-        }
-
-        var end = length - 1;
-        if (char.IsHighSurrogate(text[end - 1]))
-        {
-            end--;
-        }
-
-        return text[..end].TrimEnd() + "…";
-    }
-
     private sealed record HarvestPost(string? Type, string? LinkedInUrl, string? Content, HarvestAuthor? Author,
-        HarvestDate? PostedAt);
+        HarvestDate? PostedAt, HarvestEngagement? Engagement);
 
     private sealed record HarvestAuthor(string? Name, string? LinkedInUrl, string? Info);
     private sealed record HarvestDate(string? Date);
+    private sealed record HarvestEngagement(int? Comments);
 }
 
 public sealed record HarvestPostBatch(int Received, IReadOnlyList<HarvestPostCandidate> Candidates);

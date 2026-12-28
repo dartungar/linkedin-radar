@@ -51,8 +51,10 @@ public sealed class OpenAiPostSummarizerTests
         });
 
         var cache = new Dictionary<string, CachedPostSummary> { [post.Id] = new(post.SummaryCacheKey!, post.Summary) };
-        var repeat = await summarizer.SummarizeAsync([candidates[0]], cache);
-        Assert.That(repeat.Posts.Single().Summary, Is.EqualTo(Summary));
+        var paused = new OpenAiPostSummarizer(client, "gpt-6-luna", "test-key", maxNewSummaries: 0);
+        var repeat = await paused.SummarizeAsync(candidates, cache);
+        Assert.That(repeat.Posts[0].Summary, Is.EqualTo(Summary));
+        Assert.That(repeat.Posts.Skip(1).All(other => other.Summary.Length == 0), Is.True);
         Assert.That(handler.Calls, Is.EqualTo(1));
     }
 

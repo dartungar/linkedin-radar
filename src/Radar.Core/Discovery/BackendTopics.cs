@@ -4,6 +4,8 @@ namespace Radar.Core.Discovery;
 
 public static class BackendTopics
 {
+    public const string Frontend = "Angular and frontend";
+
     private static readonly Topic[] Topics =
     [
         new("ASP.NET Core", "(\"ASP.NET Core\" OR ASPNETCORE) AND (latency OR performance OR profiling)",
@@ -19,11 +21,33 @@ public static class BackendTopics
         new(".NET backend", "(\".NET\" OR dotnet) AND (backend OR \"background jobs\" OR \"distributed systems\")",
             @"(^|[^\w])(?:\.net|dotnet|c#)([^\w]|$)",
             @"\b(?:back[- ]?end|workers?|background jobs?|distributed systems?|apis?)\b"),
+        new(Frontend, "Angular AND (migration OR performance OR architecture)", @"\bangular\b"),
     ];
 
-    public static IReadOnlyList<string> SearchQueries { get; } = Topics.Select(topic => topic.Query).ToArray();
+    public static IReadOnlyList<(string Name, bool EnabledByDefault)> Presets { get; } = Topics
+        .Select(topic => (topic.Name, topic.Name != Frontend)).ToArray();
 
-    public static string? Identify(string text) => Topics.FirstOrDefault(topic => topic.Matches(text))?.Name;
+    public static string[] GetSearchQueries(RadarSettings settings) => Topics
+        .Where(topic => settings.Topics.Contains(topic.Name))
+        .Select(topic => topic.Query)
+        .Concat(settings.CustomTopics.Select(phrase => $"\"{phrase}\""))
+        .ToArray();
+
+    public static string? Identify(string text, RadarSettings settings)
+    {
+        if (settings.ExcludedPhrases.Any(phrase => text.Contains(phrase, StringComparison.OrdinalIgnoreCase)))
+        {
+            return null;
+        }
+
+        var preset = Topics.FirstOrDefault(topic => settings.Topics.Contains(topic.Name) && topic.Matches(text))?.Name;
+        if (preset is not null && preset != Frontend)
+        {
+            return preset;
+        }
+
+        return settings.CustomTopics.FirstOrDefault(phrase => text.Contains(phrase, StringComparison.OrdinalIgnoreCase)) ?? preset;
+    }
 
     private sealed class Topic(string name, string query, string terms, string? context = null)
     {

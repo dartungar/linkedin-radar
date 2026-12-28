@@ -1,0 +1,41 @@
+@using Radar.Core
+@model IReadOnlyList<DigestPerson>
+
+<ul class="people-list">
+    @foreach (var person in Model)
+    {
+        <li>
+            <h3>
+                @if (person.ProfileUrl is { } profileUrl)
+                {
+                    <a href="@profileUrl" rel="noreferrer">@person.Name</a>
+                }
+                else
+                {
+                    @person.Name
+                }
+            </h3>
+            @if (!string.IsNullOrWhiteSpace(person.Role))
+            {
+                <p class="byline">@person.Role</p>
+            }
+            @foreach (var evidence in person.Evidence)
+            {
+                var label = evidence.Path switch
+                {
+                    PersonDiscoveryPath.Author => "Post author",
+                    PersonDiscoveryPath.Commenter => "Commenter",
+                    _ => "Direct search"
+                };
+                <div class="person-evidence">
+                    <p class="topic">@label</p>
+                    <p>@evidence.Reason</p>
+                    @if (evidence.Url is { } url)
+                    {
+                        <p class="relevance"><a href="@url" rel="noreferrer">@(evidence.OpensComment ? "Read comment" : "Read discussion")</a></p>
+                    }
+                </div>
+            }
+        </li>
+    }
+</ul>

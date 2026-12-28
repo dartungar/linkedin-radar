@@ -54,35 +54,13 @@
             <h2 id="people-heading">People to review</h2>
             @if (digest.People.Count == 0)
             {
-                <p class="empty">No author profiles are available from the current discussions.</p>
+                <p class="empty">No profiles are available from the current discussions.</p>
             }
-            <ul class="people-list">
-                @foreach (var person in digest.People.Take(3))
-                {
-                    <li>
-                        <p class="topic">@person.DiscoveryPath</p>
-                        <h3>
-                            @if (person.ProfileUrl is { } profileUrl)
-                            {
-                                <a href="@profileUrl" rel="noreferrer">@person.Name</a>
-                            }
-                            else
-                            {
-                                @person.Name
-                            }
-                        </h3>
-                        @if (!string.IsNullOrWhiteSpace(person.Role))
-                        {
-                            <p class="byline">@person.Role</p>
-                        }
-                        <p>@person.Evidence</p>
-                        @if (person.EvidenceUrl is { } evidenceUrl)
-                        {
-                            <p class="relevance"><a href="@evidenceUrl" rel="noreferrer">Read discussion</a></p>
-                        }
-                    </li>
-                }
-            </ul>
+            else
+            {
+                <partial name="_PeopleList" model="digest.People" />
+            }
+            <p class="relevance"><a asp-page="/People">Browse people</a></p>
         </section>
 
         @if (digest.Idea is { } idea)

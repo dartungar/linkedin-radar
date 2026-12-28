@@ -20,10 +20,10 @@ public static class PostImport
             var summary = post.OriginalUrl is null || post.SummaryCacheKey is not null ? post.Summary : "";
             await database.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO posts ("Id", "Topic", "Title", "Author", "PublishedAt", "Summary", "Relevance", "Question",
-                                   "OriginalUrl", "ExpiresAt", "SummaryCacheKey", "AuthorProfileUrl", "AuthorHeadline")
+                                   "OriginalUrl", "ExpiresAt", "SummaryCacheKey", "AuthorProfileUrl", "AuthorHeadline", "CommentCount")
                 VALUES ({post.Id}, {post.Topic}, {post.Title}, {post.Author}, {post.PublishedAt},
                         {summary}, {post.Relevance}, {post.Question}, {post.OriginalUrl}, {post.ExpiresAt}, {post.SummaryCacheKey},
-                        {post.AuthorProfileUrl}, {post.AuthorHeadline})
+                        {post.AuthorProfileUrl}, {post.AuthorHeadline}, {post.CommentCount})
                 ON CONFLICT ("Id") DO UPDATE
                 SET "Topic" = excluded."Topic", "Title" = excluded."Title", "Author" = excluded."Author",
                     "Summary" = excluded."Summary", "Relevance" = excluded."Relevance", "Question" = excluded."Question",
@@ -31,7 +31,8 @@ public static class PostImport
                     "SummaryCacheKey" = excluded."SummaryCacheKey",
                     "AuthorProfileUrl" = COALESCE(excluded."AuthorProfileUrl", posts."AuthorProfileUrl"),
                     "AuthorHeadline" = CASE WHEN excluded."AuthorProfileUrl" IS NULL
-                                           THEN posts."AuthorHeadline" ELSE excluded."AuthorHeadline" END
+                                           THEN posts."AuthorHeadline" ELSE excluded."AuthorHeadline" END,
+                    "CommentCount" = COALESCE(excluded."CommentCount", posts."CommentCount")
                 """, cancellationToken);
         }
 

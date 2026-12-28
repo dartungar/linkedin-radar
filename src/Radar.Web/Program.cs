@@ -9,17 +9,19 @@ using Microsoft.EntityFrameworkCore;
 using Radar.Core;
 using Radar.Infrastructure;
 using Radar.Infrastructure.Storage;
+using Radar.Web;
 using Radar.Web.Auth;
 using Radar.Web.Storage;
 
 var migrate = args is ["--migrate"];
 var harvestImport = args is ["--import-harvest"];
-var builder = WebApplication.CreateBuilder(migrate || harvestImport ? [] : args);
+var commentImport = args is ["--import-comments"];
+var builder = WebApplication.CreateBuilder(migrate || harvestImport || commentImport ? [] : args);
 var connectionString = builder.Configuration.GetConnectionString("Radar");
 
-if (harvestImport)
+if (harvestImport || commentImport)
 {
-    Environment.ExitCode = await HarvestImportCommand.RunAsync(connectionString);
+    Environment.ExitCode = await HarvestImportCommand.RunAsync(connectionString, commentImport);
     return;
 }
 
@@ -44,11 +46,13 @@ var proxyAddress = builder.Configuration["Proxy:Address"];
 builder.Services.AddSingleton(owner);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ITodayDigestReader, PreviewDigestReader>();
+builder.Services.AddScoped<DisplayClock>();
 
 if (!string.IsNullOrWhiteSpace(connectionString))
 {
     builder.Services.AddDbContext<RadarDbContext>(options => options.UseNpgsql(connectionString));
     builder.Services.AddScoped<IPostReviewStore, PostgresPostReviewStore>();
+    builder.Services.AddScoped<IRadarSettingsStore, PostgresRadarSettingsStore>();
     builder.Services.AddHostedService<PostExpiryWorker>();
 }
 

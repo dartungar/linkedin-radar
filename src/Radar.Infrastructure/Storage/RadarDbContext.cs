@@ -6,6 +6,12 @@ namespace Radar.Infrastructure.Storage;
 public sealed class RadarDbContext(DbContextOptions<RadarDbContext> options) : DbContext(options)
 {
     internal DbSet<StoredPost> Posts => Set<StoredPost>();
+    internal DbSet<StoredCommenter> Commenters => Set<StoredCommenter>();
+    internal DbSet<StoredRadarSettings> Settings => Set<StoredRadarSettings>();
+
+    internal IQueryable<StoredPost> RecentDiscussions(DateTimeOffset now) => Posts.Where(post =>
+        post.OriginalUrl != null && post.ExpiresAt > now && post.PublishedAt >= now.AddDays(-7)
+        && post.ReviewState != PostReviewState.Dismissed);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -26,7 +32,43 @@ public sealed class RadarDbContext(DbContextOptions<RadarDbContext> options) : D
         posts.HasIndex(post => post.OriginalUrl).IsUnique();
         posts.HasIndex(post => post.ExpiresAt);
         posts.HasIndex(post => new { post.ReviewState, post.PublishedAt, post.Id });
+
+        var commenters = modelBuilder.Entity<StoredCommenter>();
+        commenters.ToTable("commenters");
+        commenters.HasKey(commenter => new { commenter.PostId, commenter.CommentId });
+        commenters.Property(commenter => commenter.CommentId).HasMaxLength(32);
+        commenters.Property(commenter => commenter.ProfileUrl).HasMaxLength(500);
+        commenters.Property(commenter => commenter.Name).HasMaxLength(100);
+        commenters.Property(commenter => commenter.Headline).HasMaxLength(180);
+        commenters.Property(commenter => commenter.CommentUrl).HasMaxLength(500);
+        commenters.HasOne(commenter => commenter.Post).WithMany().HasForeignKey(commenter => commenter.PostId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        var settings = modelBuilder.Entity<StoredRadarSettings>();
+        settings.ToTable("radar_settings", table => table.HasCheckConstraint("single_radar_settings", "\"Id\" = 1"));
+        settings.HasKey(row => row.Id);
+        settings.Property(row => row.Id).ValueGeneratedNever();
+        settings.Property(row => row.Json).HasColumnType("jsonb");
     }
+}
+
+internal sealed class StoredRadarSettings
+{
+    public int Id { get; init; }
+    public required string Json { get; init; }
+}
+
+internal sealed class StoredCommenter
+{
+    public required string PostId { get; init; }
+    public required string CommentId { get; init; }
+    public required string ProfileUrl { get; init; }
+    public required string Name { get; init; }
+    public required string Headline { get; init; }
+    public required string Topic { get; init; }
+    public required DateTimeOffset CreatedAt { get; init; }
+    public string? CommentUrl { get; init; }
+    public StoredPost Post { get; init; } = null!;
 }
 
 internal sealed class StoredPost
@@ -44,6 +86,7 @@ internal sealed class StoredPost
     public string? SummaryCacheKey { get; init; }
     public string? AuthorProfileUrl { get; init; }
     public string? AuthorHeadline { get; init; }
+    public int? CommentCount { get; init; }
     public PostReviewState ReviewState { get; set; }
     public DateTimeOffset? ReviewedAt { get; set; }
 }

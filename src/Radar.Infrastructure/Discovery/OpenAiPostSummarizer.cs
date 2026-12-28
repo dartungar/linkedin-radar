@@ -5,13 +5,14 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Radar.Core;
+using Radar.Core.Discovery;
 
 namespace Radar.Infrastructure.Discovery;
 
-public sealed class OpenAiPostSummarizer(HttpClient client, string model, string apiKey)
+public sealed class OpenAiPostSummarizer(
+    HttpClient client, string model, string apiKey, int maxNewSummaries = RadarSettings.MaximumNewSummaries)
 {
     private const string Endpoint = "https://api.openai.com/v1/responses";
-    private const int BatchLimit = 5;
     private const int MaxSourceLength = 3_000;
     private const int MaxSummaryLength = 420;
     private const int MaxOutputTokens = 1_000;
@@ -40,7 +41,8 @@ public sealed class OpenAiPostSummarizer(HttpClient client, string model, string
         IReadOnlyDictionary<string, CachedPostSummary> cache,
         CancellationToken cancellationToken = default)
     {
-        var ordered = candidates.OrderByDescending(candidate => candidate.Post.PublishedAt).ToArray();
+        var ordered = candidates.OrderBy(candidate => candidate.Post.Topic == BackendTopics.Frontend)
+            .ThenByDescending(candidate => candidate.Post.PublishedAt).ToArray();
         var posts = ordered.Select(candidate => candidate.Post).ToArray();
         var pending = new List<SummaryWork>();
         for (var index = 0; index < ordered.Length; index++)
@@ -51,7 +53,7 @@ public sealed class OpenAiPostSummarizer(HttpClient client, string model, string
             {
                 posts[index] = posts[index] with { Summary = cached.Text, SummaryCacheKey = key };
             }
-            else if (pending.Count < BatchLimit && text.Length > 0)
+            else if (pending.Count < maxNewSummaries && text.Length > 0)
             {
                 pending.Add(new SummaryWork(index, text, key));
             }

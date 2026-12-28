@@ -1,0 +1,43 @@
+@page "/people"
+@using Radar.Core
+@model PeopleModel
+@{
+    ViewData["Title"] = "People";
+}
+
+<header class="today-header">
+    <h1>People</h1>
+    <div class="header-actions">
+        @if (Model.IsPreview)
+        {
+            <p class="preview-note">Preview with sample data</p>
+        }
+        <a class="quiet-button" asp-page="/Today">Back to Today</a>
+    </div>
+</header>
+
+<nav class="review-filters" aria-label="Discovery path">
+    <a class="quiet-button" asp-page="/People" aria-current="@(Model.Path is null ? "page" : null)">All</a>
+    <a class="quiet-button" asp-page="/People" asp-route-path="Author"
+       aria-current="@(Model.Path == PersonDiscoveryPath.Author ? "page" : null)">Authors</a>
+    <a class="quiet-button" asp-page="/People" asp-route-path="Commenter"
+       aria-current="@(Model.Path == PersonDiscoveryPath.Commenter ? "page" : null)">Commenters</a>
+    @if (Model.IsPreview)
+    {
+        <a class="quiet-button" asp-page="/People" asp-route-path="DirectSearch"
+           aria-current="@(Model.Path == PersonDiscoveryPath.DirectSearch ? "page" : null)">Direct search</a>
+    }
+</nav>
+
+<div class="review-list">
+    @if (Model.People.Count == 0)
+    {
+        <p class="empty">@(Model.Path == PersonDiscoveryPath.Commenter
+            ? "No commenters from current discussions have matched your topics yet."
+            : "No matching profiles are available from current discussions.")</p>
+    }
+    else
+    {
+        <partial name="_PeopleList" model="Model.People" />
+    }
+</div>

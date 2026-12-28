@@ -24,11 +24,15 @@ public sealed record DigestPost(
     DateTimeOffset? ExpiresAt = null,
     string? SummaryCacheKey = null,
     string? AuthorProfileUrl = null,
-    string? AuthorHeadline = null);
+    string? AuthorHeadline = null,
+    int? CommentCount = null);
 
 public sealed record CachedPostSummary(string CacheKey, string Text);
 
-public sealed record DigestPerson(string Name, string Role, string DiscoveryPath, string Evidence,
-    string? ProfileUrl = null, string? EvidenceUrl = null);
+public enum PersonDiscoveryPath { Author, Commenter, DirectSearch }
+
+public sealed record PersonEvidence(PersonDiscoveryPath Path, string Reason, string? Url = null, bool OpensComment = false);
+
+public sealed record DigestPerson(string Name, string Role, string? ProfileUrl, IReadOnlyList<PersonEvidence> Evidence);
 
 public sealed record DigestIdea(string Title, string Angle);
