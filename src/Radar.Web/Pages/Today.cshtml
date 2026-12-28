@@ -1,0 +1,82 @@
+@page "/today"
+@model TodayModel
+@{
+    ViewData["Title"] = "Today";
+    var date = Model.DisplayDate;
+    var digest = Model.Digest;
+}
+
+<header class="today-header">
+    <div>
+        <time class="dateline" datetime="@date.ToString("yyyy-MM-dd")">@date.ToString("dddd, MMMM d")</time>
+        <h1>Today</h1>
+    </div>
+    @if (digest.IsPreview)
+    {
+        <p class="preview-note">Preview with sample data</p>
+    }
+</header>
+
+<div class="digest">
+    <section id="posts" aria-labelledby="posts-heading">
+        <h2 id="posts-heading">Discussions</h2>
+        @if (digest.Posts.Count == 0)
+        {
+            <p class="empty">No discussions to review today.</p>
+        }
+        @foreach (var post in digest.Posts.Take(5))
+        {
+            <article class="post-card">
+                <p class="topic">@post.Topic</p>
+                <h3>@post.Title</h3>
+                <p class="byline">
+                    @post.Author <span aria-hidden="true">·</span>
+                    @if (post.PublishedAt is { } published)
+                    {
+                        <time datetime="@published.ToString("O")">@TodayModel.ToLocal(published).ToString("MMM d, HH:mm")</time>
+                    }
+                    else
+                    {
+                        <span>Date unknown</span>
+                    }
+                </p>
+                <p>@post.Summary</p>
+                <p class="relevance"><strong>Why it fits</strong> @post.Relevance</p>
+                <p class="discussion-question"><strong>Ask</strong> @post.Question</p>
+            </article>
+        }
+    </section>
+
+    <div class="digest-aside">
+        <section id="people" aria-labelledby="people-heading">
+            <h2 id="people-heading">People to review</h2>
+            @if (digest.People.Count == 0)
+            {
+                <p class="empty">No people to review today.</p>
+            }
+            <ul class="people-list">
+                @foreach (var person in digest.People.Take(3))
+                {
+                    <li>
+                        <p class="topic">@person.DiscoveryPath</p>
+                        <h3>@person.Name</h3>
+                        <p class="byline">@person.Role</p>
+                        <p>@person.Evidence</p>
+                    </li>
+                }
+            </ul>
+        </section>
+
+        @if (digest.Idea is { } idea)
+        {
+            <section id="idea" aria-labelledby="idea-heading">
+                <h2 id="idea-heading">Writing idea</h2>
+                <article class="idea-card">
+                    <h3>@idea.Title</h3>
+                    <p>@idea.Angle</p>
+                </article>
+            </section>
+        }
+    </div>
+</div>
+<p class="review-end">You’ve reached the end of today’s review.</p>

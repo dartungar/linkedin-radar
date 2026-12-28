@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] · LinkedIn Radar</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+        <div class="site-header-inner">
+            <a class="wordmark" asp-page="/Today">LinkedIn Radar</a>
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                <form method="post" asp-page="/Logout">
+                    <button class="quiet-button" type="submit">Sign out</button>
+                </form>
+            }
+        </div>
+    </header>
+    <main class="page" id="main">
+        @RenderBody()
+    </main>
+</body>
+</html>
