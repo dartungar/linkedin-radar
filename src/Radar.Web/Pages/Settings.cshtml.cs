@@ -83,6 +83,7 @@ public sealed class SettingsModel(IConfiguration configuration, IRadarSettingsSt
             Watchlist = profiles.OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
             ExperienceNotes = Input.ExperienceNotes?.Trim() ?? "",
             TimeZoneId = timeZoneId,
+            AutomaticImports = Input.AutomaticImports,
             CollectionIntervalHours = Input.CollectionIntervalHours!.Value,
             PeopleSearchTime = Input.PeopleSearchTime!.Value,
             DigestTime = Input.DigestTime!.Value,
@@ -119,6 +120,7 @@ public sealed class SettingsModel(IConfiguration configuration, IRadarSettingsSt
         [StringLength(12_550)] public string? Watchlist { get; set; }
         [StringLength(6_000)] public string? ExperienceNotes { get; set; }
         [Required, StringLength(100)] public string? TimeZoneId { get; set; }
+        public bool AutomaticImports { get; set; }
         [Required, Range(1, 24)] public int? CollectionIntervalHours { get; set; }
         [Required, DataType(DataType.Time)] public TimeOnly? PeopleSearchTime { get; set; }
         [Required, DataType(DataType.Time)] public TimeOnly? DigestTime { get; set; }
@@ -136,6 +138,7 @@ public sealed class SettingsModel(IConfiguration configuration, IRadarSettingsSt
             Watchlist = string.Join('\n', settings.Watchlist),
             ExperienceNotes = settings.ExperienceNotes,
             TimeZoneId = settings.TimeZoneId,
+            AutomaticImports = settings.AutomaticImports,
             CollectionIntervalHours = settings.CollectionIntervalHours,
             PeopleSearchTime = settings.PeopleSearchTime,
             DigestTime = settings.DigestTime,

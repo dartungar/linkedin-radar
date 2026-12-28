@@ -28,7 +28,11 @@ internal sealed class ImportRunExecutor(RadarDbContext database, PostgresRunStor
             var settings = await new PostgresRadarSettingsStore(database).ReadAsync(ct);
             result = result with { ApifyCapCents = settings.ApifyLimitCents };
             var token = Environment.GetEnvironmentVariable("APIFY_API_KEY")?.Trim();
-            if (settings.ApifyLimitCents == 0)
+            if (run.Automatic && !settings.AutomaticImports)
+            {
+                result = result with { State = RadarRunState.Skipped, Detail = "Automatic imports are off." };
+            }
+            else if (settings.ApifyLimitCents == 0)
             {
                 result = result with { State = RadarRunState.Skipped, Detail = "Apify imports are paused in Radar settings." };
             }
@@ -60,6 +64,10 @@ internal sealed class ImportRunExecutor(RadarDbContext database, PostgresRunStor
                     };
                     if (await runs.CompleteAsync(result, ct))
                     {
+                        if (run.Automatic && result.Imported > 0)
+                        {
+                            await runs.EnqueueAsync(Guid.NewGuid(), RadarRunKind.Comments, cancellationToken: ct, automatic: true);
+                        }
                         await transaction.CommitAsync(ct);
                     }
 
@@ -118,15 +126,17 @@ internal sealed class ImportRunExecutor(RadarDbContext database, PostgresRunStor
     {
         var model = Environment.GetEnvironmentVariable("AI__MODEL")?.Trim();
         var key = Environment.GetEnvironmentVariable("AI__APIKEY")?.Trim();
-        if (batch.Candidates.Count == 0 || string.IsNullOrWhiteSpace(model) || string.IsNullOrWhiteSpace(key))
+        if (batch.Candidates.Count == 0)
         {
-            return new PostSummaryResult(batch.Candidates.Select(candidate => candidate.Post).ToArray(), null);
+            return new PostSummaryResult([], null);
         }
 
         var ids = batch.Candidates.Select(candidate => candidate.Post.Id).ToArray();
-        var cache = await PostImport.ReadSummaryCacheAsync(database, ids, clock.GetUtcNow(), ct);
+        var cache = await PostImport.ReadSummaryCacheAsync(database, ids, ct);
+        var dismissed = await PostImport.DismissedAsync(database, ids, ct);
         using var client = CreateClient(TimeSpan.FromSeconds(45), 131_072);
-        return await new OpenAiPostSummarizer(client, model, key, maxNewSummaries).SummarizeAsync(batch.Candidates, cache, ct);
+        return await new OpenAiPostSummarizer(client, model ?? "", key ?? "", maxNewSummaries)
+            .SummarizeAsync(batch.Candidates, cache, ct, dismissed);
     }
 
     private static RadarRun Failed(RadarRun result, string detail) => result with

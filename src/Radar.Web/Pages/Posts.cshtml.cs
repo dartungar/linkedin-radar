@@ -11,6 +11,12 @@ public sealed class PostsModel(IPostReviewStore? reviews = null) : PageModel
     [BindProperty(SupportsGet = true)]
     public PostReviewState State { get; set; } = PostReviewState.Saved;
 
+    [BindProperty(SupportsGet = true)]
+    public int Offset { get; set; }
+
+    public int PreviousOffset => Math.Max(0, Offset - PageSize);
+    public int NextOffset => Offset + PageSize;
+    public bool HasMore { get; private set; }
     public IReadOnlyList<DigestPost> Posts { get; private set; } = [];
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
@@ -20,12 +26,18 @@ public sealed class PostsModel(IPostReviewStore? reviews = null) : PageModel
             return RedirectToPage("/Today");
         }
 
-        if (!ModelState.IsValid || State is not (PostReviewState.Saved or PostReviewState.Dismissed))
+        if (!ModelState.IsValid || Offset < 0 || Offset > int.MaxValue - PageSize || State is not (PostReviewState.Saved or PostReviewState.Dismissed))
         {
             return BadRequest();
         }
 
-        Posts = await reviews.ListAsync(State, PageSize, cancellationToken);
+        var page = await reviews.ListAsync(State, PageSize + 1, cancellationToken, Offset);
+        HasMore = page.Count > PageSize;
+        Posts = page.Take(PageSize).ToArray();
+        if (Offset > 0 && Posts.Count == 0)
+        {
+            return RedirectToPage(new { state = State });
+        }
         return Page();
     }
 
@@ -60,7 +72,7 @@ public sealed class PostsModel(IPostReviewStore? reviews = null) : PageModel
             {
                 PostReviewState.Saved => "Post saved.",
                 PostReviewState.Dismissed => "Post dismissed.",
-                _ => "Post returned to Today."
+                _ => "Review cleared. Recent posts can appear in Today again."
             };
 
             if (to == PostReviewState.Dismissed)
@@ -73,6 +85,6 @@ public sealed class PostsModel(IPostReviewStore? reviews = null) : PageModel
             TempData["PostReviewMessage"] = "This post is no longer in the expected review state.";
         }
 
-        return fromToday ? RedirectToPage("/Today") : RedirectToPage("/Posts", new { state = State });
+        return fromToday ? RedirectToPage("/Today") : RedirectToPage("/Posts", new { state = State, offset = Offset });
     }
 }

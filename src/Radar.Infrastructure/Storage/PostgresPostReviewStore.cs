@@ -10,16 +10,15 @@ public sealed class PostgresPostReviewStore(RadarDbContext database, TimeProvide
         int limit, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
-        var current = VisiblePosts(now);
-        var isPreview = !await current.AnyAsync(post => post.OriginalUrl != null, cancellationToken);
-        var pending = current.Where(post => post.ReviewState == PostReviewState.Pending);
+        var isPreview = await IsPreviewAsync(cancellationToken);
+        var pending = database.Posts.Where(post => post.ReviewState == PostReviewState.Pending);
         pending = isPreview
             ? pending.Where(post => post.OriginalUrl == null)
             : pending.Where(post => post.OriginalUrl != null && post.PublishedAt >= now.AddDays(-7));
-        var ordered = pending.OrderBy(post => post.Topic == BackendTopics.Frontend)
-            .ThenByDescending(post => post.PublishedAt.HasValue).ThenByDescending(post => post.PublishedAt);
 
-        var posts = await ReadPostsAsync(ordered, limit, cancellationToken);
+        var settings = await new PostgresRadarSettingsStore(database).ReadAsync(cancellationToken);
+        var candidates = await pending.AsNoTracking().ToListAsync(cancellationToken);
+        var posts = PostRanking.Today(candidates.Select(ToDigest), now, settings.Watchlist, limit);
         IReadOnlyList<DigestPerson> people = isPreview ? [] : await ReadPeopleAsync(now, 3, null, cancellationToken);
         return (posts, people, isPreview);
     }
@@ -28,16 +27,24 @@ public sealed class PostgresPostReviewStore(RadarDbContext database, TimeProvide
         int limit, PersonDiscoveryPath? path, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
-        var isPreview = !await VisiblePosts(now).AnyAsync(post => post.OriginalUrl != null, cancellationToken);
+        var isPreview = await IsPreviewAsync(cancellationToken);
         return (isPreview ? [] : await ReadPeopleAsync(now, limit, path, cancellationToken), isPreview);
     }
 
+    private async Task<bool> IsPreviewAsync(CancellationToken ct) =>
+        !await database.Runs.AnyAsync(run => run.Kind == RadarRunKind.Posts &&
+            (run.State == RadarRunState.Succeeded || run.State == RadarRunState.Partial), ct)
+        && !await database.Posts.AnyAsync(post => post.OriginalUrl != null, ct);
+
     public async Task<IReadOnlyList<DigestPost>> ListAsync(
-        PostReviewState state, int limit, CancellationToken cancellationToken)
+        PostReviewState state, int limit, CancellationToken cancellationToken, int offset = 0)
     {
-        var ordered = VisiblePosts(clock.GetUtcNow()).Where(post => post.ReviewState == state)
-            .OrderByDescending(post => post.ReviewedAt);
-        return await ReadPostsAsync(ordered, limit, cancellationToken);
+        var preview = await IsPreviewAsync(cancellationToken);
+        var posts = await database.Posts.AsNoTracking()
+            .Where(post => post.ReviewState == state && (post.OriginalUrl == null) == preview)
+            .OrderByDescending(post => post.ReviewedAt).ThenBy(post => post.Id)
+            .Skip(offset).Take(limit).ToListAsync(cancellationToken);
+        return posts.Select(ToDigest).ToArray();
     }
 
     public async Task<bool> TryChangeAsync(
@@ -46,16 +53,13 @@ public sealed class PostgresPostReviewStore(RadarDbContext database, TimeProvide
         var now = clock.GetUtcNow();
         DateTimeOffset? reviewedAt = to == PostReviewState.Pending ? null : now;
 
-        var updated = await VisiblePosts(now)
+        var updated = await database.Posts
             .Where(post => post.Id == postId && post.ReviewState == from)
             .ExecuteUpdateAsync(setters => setters.SetProperty(post => post.ReviewState, to)
                 .SetProperty(post => post.ReviewedAt, reviewedAt), cancellationToken);
 
         return updated == 1;
     }
-
-    private IQueryable<StoredPost> VisiblePosts(DateTimeOffset now) =>
-        database.Posts.Where(post => post.ExpiresAt == null || post.ExpiresAt > now);
 
     private async Task<IReadOnlyList<DigestPerson>> ReadPeopleAsync(
         DateTimeOffset now, int limit, PersonDiscoveryPath? path, CancellationToken cancellationToken)
@@ -92,11 +96,9 @@ public sealed class PostgresPostReviewStore(RadarDbContext database, TimeProvide
             ? $"Posted about {Topic}." : $"Comment mentions {Topic}.", Url, OpensComment);
     }
 
-    private static Task<List<DigestPost>> ReadPostsAsync(
-        IOrderedQueryable<StoredPost> ordered, int limit, CancellationToken cancellationToken) =>
-        ordered.ThenBy(post => post.Id).Take(limit)
-            .Select(post => new DigestPost(post.Id, post.Topic, post.Title, post.Author, post.PublishedAt,
-                post.OriginalUrl == null || post.SummaryCacheKey != null ? post.Summary : "",
-                post.Relevance, post.Question, post.OriginalUrl, post.ExpiresAt, post.SummaryCacheKey))
-            .ToListAsync(cancellationToken);
+    private static DigestPost ToDigest(StoredPost post) =>
+        new(post.Id, post.Topic, post.Title, post.Author, post.PublishedAt,
+            post.OriginalUrl == null || post.SummaryCacheKey != null ? post.Summary : "",
+            post.Relevance, post.Question, post.OriginalUrl, post.SummaryCacheKey,
+            post.AuthorProfileUrl, post.AuthorHeadline, post.CommentCount);
 }

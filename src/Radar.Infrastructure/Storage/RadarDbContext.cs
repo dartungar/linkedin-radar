@@ -11,7 +11,7 @@ public sealed class RadarDbContext(DbContextOptions<RadarDbContext> options) : D
     internal DbSet<RadarRun> Runs => Set<RadarRun>();
 
     internal IQueryable<StoredPost> RecentDiscussions(DateTimeOffset now) => Posts.Where(post =>
-        post.OriginalUrl != null && post.ExpiresAt > now && post.PublishedAt >= now.AddDays(-7)
+        post.OriginalUrl != null && post.PublishedAt >= now.AddDays(-7)
         && post.ReviewState != PostReviewState.Dismissed);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -20,7 +20,6 @@ public sealed class RadarDbContext(DbContextOptions<RadarDbContext> options) : D
         posts.ToTable("posts", table =>
         {
             table.HasCheckConstraint("valid_review_state", "\"ReviewState\" IN ('Pending', 'Saved', 'Dismissed')");
-            table.HasCheckConstraint("post_evidence_has_expiry", "(\"OriginalUrl\" IS NULL) = (\"ExpiresAt\" IS NULL)");
         });
         posts.HasKey(post => post.Id);
         posts.Property(post => post.Id).HasMaxLength(128);
@@ -31,7 +30,7 @@ public sealed class RadarDbContext(DbContextOptions<RadarDbContext> options) : D
         posts.Property(post => post.AuthorHeadline).HasMaxLength(180);
         posts.Property(post => post.SummaryCacheKey).HasMaxLength(64);
         posts.HasIndex(post => post.OriginalUrl).IsUnique();
-        posts.HasIndex(post => post.ExpiresAt);
+        posts.Property(post => post.SourceHash).HasMaxLength(64);
         posts.HasIndex(post => new { post.ReviewState, post.PublishedAt, post.Id });
 
         var commenters = modelBuilder.Entity<StoredCommenter>();
@@ -97,7 +96,7 @@ internal sealed class StoredPost
     public required string Relevance { get; init; }
     public required string Question { get; init; }
     public string? OriginalUrl { get; init; }
-    public DateTimeOffset? ExpiresAt { get; init; }
+    public string? SourceHash { get; init; }
     public string? SummaryCacheKey { get; init; }
     public string? AuthorProfileUrl { get; init; }
     public string? AuthorHeadline { get; init; }

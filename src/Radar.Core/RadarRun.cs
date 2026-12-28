@@ -13,6 +13,7 @@ public sealed record RadarRun
     public DateTimeOffset? StartedAt { get; init; }
     public DateTimeOffset? FinishedAt { get; init; }
     public DateTimeOffset? LeaseUntil { get; init; }
+    public bool Automatic { get; init; }
     public Guid? RetryOf { get; init; }
     public string? Detail { get; init; }
     public int? Received { get; init; }

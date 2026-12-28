@@ -11,7 +11,6 @@ public static class CommentImport
         await database.RecentDiscussions(now)
             .OrderByDescending(post => post.CommentCount ?? 0)
             .ThenBy(post => post.Topic == BackendTopics.Frontend)
-            .ThenByDescending(post => post.PublishedAt >= now.AddHours(-48))
             .ThenByDescending(post => post.SummaryCacheKey != null)
             .ThenByDescending(post => post.PublishedAt)
             .ThenBy(post => post.Id)
@@ -38,7 +37,7 @@ public static class CommentImport
                 SELECT posts."Id", {comment.CommentId}, {comment.ProfileUrl}, {comment.Name}, {comment.Headline},
                        {comment.Topic}, {comment.CreatedAt}, {comment.CommentUrl}
                 FROM posts WHERE posts."Id" = {comment.PostId} AND posts."OriginalUrl" IS NOT NULL
-                            AND posts."ExpiresAt" > {now} AND posts."ReviewState" <> 'Dismissed'
+                            AND posts."PublishedAt" >= {now.AddDays(-7)} AND posts."ReviewState" <> 'Dismissed'
                 FOR KEY SHARE
                 ON CONFLICT ("PostId", "CommentId") DO UPDATE
                 SET "ProfileUrl" = excluded."ProfileUrl", "Name" = excluded."Name", "Headline" = excluded."Headline",

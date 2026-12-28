@@ -7,7 +7,6 @@ namespace Radar.Infrastructure.Discovery;
 public sealed class HarvestPostSearch(HttpClient client, TimeProvider clock, RadarSettings? preferences = null)
 {
     private const int PostsPerQuery = 5;
-    private static readonly TimeSpan Retention = TimeSpan.FromHours(48);
     private readonly RadarSettings settings = preferences ?? new();
 
     public async Task<HarvestPostBatch> SearchAsync(
@@ -16,7 +15,6 @@ public sealed class HarvestPostSearch(HttpClient client, TimeProvider clock, Rad
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
 
         var now = clock.GetUtcNow();
-        var expiry = now.Add(Retention);
         var queries = BackendTopics.GetSearchQueries(settings);
         if (queries.Length == 0 || settings.ApifyLimitCents == 0)
         {
@@ -39,7 +37,7 @@ public sealed class HarvestPostSearch(HttpClient client, TimeProvider clock, Rad
         var posts = new Dictionary<string, HarvestPostCandidate>(StringComparer.Ordinal);
         foreach (var row in rows.Take(resultLimit))
         {
-            if (Normalize(row, now, expiry) is { } candidate)
+            if (Normalize(row, now) is { } candidate)
             {
                 posts.TryAdd(candidate.Post.Id, candidate);
             }
@@ -48,7 +46,7 @@ public sealed class HarvestPostSearch(HttpClient client, TimeProvider clock, Rad
         return new HarvestPostBatch(rows.Length, posts.Values.ToArray());
     }
 
-    private HarvestPostCandidate? Normalize(HarvestPost? item, DateTimeOffset now, DateTimeOffset expiry)
+    private HarvestPostCandidate? Normalize(HarvestPost? item, DateTimeOffset now)
     {
         if (item is null || item.Type is not (null or "post")
             || LinkedInLinks.GetIdentity(item.LinkedInUrl, LinkKind.Post) is not { Length: <= 100 } identity
@@ -73,7 +71,7 @@ public sealed class HarvestPostSearch(HttpClient client, TimeProvider clock, Rad
         var post = new DigestPost($"linkedin:{identity}", topic, topic,
             author.Length == 0 ? "Unknown author" : author, publishedAt.ToUniversalTime(),
             "", $"Matched {topic} terms.", "",
-            $"https://www.linkedin.com/feed/update/urn:li:{identity}/", expiry,
+            $"https://www.linkedin.com/feed/update/urn:li:{identity}/",
             AuthorProfileUrl: profileUrl, AuthorHeadline: headline,
             CommentCount: item.Engagement?.Comments is >= 0 ? item.Engagement.Comments : null);
         return new HarvestPostCandidate(post, text);

@@ -60,7 +60,6 @@ if (!string.IsNullOrWhiteSpace(connectionString))
     builder.Services.AddScoped<IPostReviewStore, PostgresPostReviewStore>();
     builder.Services.AddScoped<IRadarSettingsStore, PostgresRadarSettingsStore>();
     builder.Services.AddScoped<PostgresRunStore>();
-    builder.Services.AddHostedService<PostExpiryWorker>();
 }
 
 builder.Services.AddRazorPages().AddMvcOptions(options => options.Filters.Add(new ResponseCacheAttribute

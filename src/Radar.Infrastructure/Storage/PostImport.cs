@@ -21,18 +21,17 @@ public static class PostImport
             var summary = post.OriginalUrl is null || post.SummaryCacheKey is not null ? post.Summary : "";
             await database.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO posts ("Id", "Topic", "Title", "Author", "PublishedAt", "Summary", "Relevance", "Question",
-                                   "OriginalUrl", "ExpiresAt", "SummaryCacheKey", "AuthorProfileUrl", "AuthorHeadline", "CommentCount")
+                                   "OriginalUrl", "SourceHash", "SummaryCacheKey", "AuthorProfileUrl", "AuthorHeadline", "CommentCount")
                 VALUES ({post.Id}, {post.Topic}, {post.Title}, {post.Author}, {post.PublishedAt},
-                        {summary}, {post.Relevance}, {post.Question}, {post.OriginalUrl}, {post.ExpiresAt}, {post.SummaryCacheKey},
+                        {summary}, {post.Relevance}, {post.Question}, {post.OriginalUrl}, {post.SourceHash}, {post.SummaryCacheKey},
                         {post.AuthorProfileUrl}, {post.AuthorHeadline}, {post.CommentCount})
                 ON CONFLICT ("Id") DO UPDATE
                 SET "Topic" = excluded."Topic", "Title" = excluded."Title", "Author" = excluded."Author",
                     "Summary" = excluded."Summary", "Relevance" = excluded."Relevance", "Question" = excluded."Question",
-                    "ExpiresAt" = LEAST(posts."ExpiresAt", excluded."ExpiresAt"),
+                    "SourceHash" = excluded."SourceHash",
                     "SummaryCacheKey" = excluded."SummaryCacheKey",
-                    "AuthorProfileUrl" = COALESCE(excluded."AuthorProfileUrl", posts."AuthorProfileUrl"),
-                    "AuthorHeadline" = CASE WHEN excluded."AuthorProfileUrl" IS NULL
-                                           THEN posts."AuthorHeadline" ELSE excluded."AuthorHeadline" END,
+                    "AuthorProfileUrl" = excluded."AuthorProfileUrl",
+                    "AuthorHeadline" = excluded."AuthorHeadline",
                     "CommentCount" = COALESCE(excluded."CommentCount", posts."CommentCount")
                 """, cancellationToken);
         }
@@ -44,14 +43,15 @@ public static class PostImport
     }
 
     public static async Task<IReadOnlyDictionary<string, CachedPostSummary>> ReadSummaryCacheAsync(
-        RadarDbContext database, string[] postIds, DateTimeOffset now, CancellationToken cancellationToken = default) =>
+        RadarDbContext database, string[] postIds, CancellationToken cancellationToken = default) =>
         await database.Posts.AsNoTracking()
-            .Where(post => postIds.Contains(post.Id) && post.ExpiresAt > now && post.SummaryCacheKey != null)
-            .Select(post => new { post.Id, post.SummaryCacheKey, post.Summary })
+            .Where(post => postIds.Contains(post.Id) && post.SummaryCacheKey != null)
+            .Select(post => new { post.Id, post.SummaryCacheKey, post.Summary, post.SourceHash })
             .ToDictionaryAsync(post => post.Id,
-                post => new CachedPostSummary(post.SummaryCacheKey!, post.Summary), cancellationToken);
+                post => new CachedPostSummary(post.SummaryCacheKey!, post.Summary, post.SourceHash), cancellationToken);
 
-    public static Task<int> DeleteExpiredAsync(
-        RadarDbContext database, DateTimeOffset now, CancellationToken cancellationToken = default) =>
-        database.Posts.Where(post => post.ExpiresAt <= now).ExecuteDeleteAsync(cancellationToken);
+    public static Task<HashSet<string>> DismissedAsync(
+        RadarDbContext database, string[] postIds, CancellationToken cancellationToken) =>
+        database.Posts.Where(post => postIds.Contains(post.Id) && post.ReviewState == PostReviewState.Dismissed)
+            .Select(post => post.Id).ToHashSetAsync(cancellationToken);
 }

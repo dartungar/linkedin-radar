@@ -12,10 +12,6 @@
     {
         var local = await Clock.ToLocalAsync(published, Context.RequestAborted);
         <time datetime="@published.ToString("O")">@local.ToString("MMM d, HH:mm")</time>
-        @if (Model.OriginalUrl is not null && published < Clock.UtcNow.AddHours(-48))
-        {
-            <span> · Older post</span>
-        }
     }
     else
     {

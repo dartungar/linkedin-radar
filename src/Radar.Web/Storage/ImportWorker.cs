@@ -1,10 +1,11 @@
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Radar.Core;
 using Radar.Infrastructure.Storage;
 
 namespace Radar.Web.Storage;
 
-internal sealed class ImportWorker(IServiceScopeFactory scopes, ILogger<ImportWorker> logger) : BackgroundService
+internal sealed class ImportWorker(IServiceScopeFactory scopes, TimeProvider clock, ILogger<ImportWorker> logger) : BackgroundService
 {
     public static async Task RunHostAsync()
     {
@@ -27,6 +28,8 @@ internal sealed class ImportWorker(IServiceScopeFactory scopes, ILogger<ImportWo
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var nextCheck = DateTimeOffset.MinValue;
+        var hasKey = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("APIFY_API_KEY"));
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -40,6 +43,16 @@ internal sealed class ImportWorker(IServiceScopeFactory scopes, ILogger<ImportWo
                     var completed = await runs.ReadAsync(run.Id, stoppingToken);
                     logger.LogInformation("Import {RunId} ({Kind}) ended with {State}. Received {Received}, imported {Imported}, Apify USD {ApifyCost}.",
                         run.Id, run.Kind, completed?.State, completed?.Received, completed?.Imported, completed?.ApifyCostUsd);
+                }
+                else if (hasKey && clock.GetUtcNow() >= nextCheck)
+                {
+                    nextCheck = clock.GetUtcNow().AddMinutes(1);
+                    var database = scope.ServiceProvider.GetRequiredService<RadarDbContext>();
+                    var settings = await new PostgresRadarSettingsStore(database).ReadAsync(stoppingToken);
+                    if (await runs.NextPostImportAsync(settings, stoppingToken) <= clock.GetUtcNow())
+                    {
+                        await runs.EnqueueAsync(Guid.NewGuid(), RadarRunKind.Posts, cancellationToken: stoppingToken, automatic: true);
+                    }
                 }
             }
             catch (Exception error) when (error is DbException or DbUpdateException or TimeoutException)

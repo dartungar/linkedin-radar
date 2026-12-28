@@ -7,7 +7,7 @@ Build a single-user web app that finds useful LinkedIn discussions, people and w
 Use .NET 10, ASP.NET Core Razor Pages, EF Core and PostgreSQL. Deploy one always-on app container and one database with Docker Compose. Use server-rendered HTML, responsive CSS and small JavaScript enhancements for inline actions. This keeps login, forms, background jobs and deployment in one project. A separate SPA, message broker and vector database can wait until there is a measured need.
 
 - **Radar.Web** hosts pages, authentication, configuration and a BackgroundService. Organize pages by feature. Keep page handlers thin.
-- **Radar.Core** owns discovery contracts, ranking rules, feedback, digest composition and source permissions. Pass TimeProvider into time-dependent logic.
+- **Radar.Core** owns discovery contracts, ranking rules, feedback and digest composition. Pass TimeProvider into time-dependent logic.
 - **Radar.Infrastructure** implements EF mappings, migrations, typed HTTP clients, model calls and job storage.
 - **Radar.Tests** covers rules, provider contracts, PostgreSQL integration and browser flows. Use synthetic fixtures in CI.
 
@@ -29,7 +29,7 @@ For each provider record authorization, allowed storage duration, rights to disp
 
 **Decision rule.** Choose the least expensive permitted combination that returns useful evidence. Start with a target of 7 relevant results among the top 10 reviewed for each supported path. Record coverage separately from relevance. A provider returning one perfect result from ten known examples has poor coverage. If a path lacks access, show it as unavailable and continue with supported paths. Comment discovery stays an outstanding requirement until proven live. Do not describe a search snippet as a complete post.
 
-Review [LinkedIn's automation rules](https://www.linkedin.com/help/linkedin/answer/a1341387) and the [LinkedIn developer AI policy](https://learn.microsoft.com/en-us/linkedin/marketing/developer-ai-policy) for applicable API use. Public visibility alone does not establish rights to store or send content to a model. Apply restrictions before persistence and again before model calls.
+Review [LinkedIn's automation rules](https://www.linkedin.com/help/linkedin/answer/a1341387) and the [LinkedIn developer AI policy](https://learn.microsoft.com/en-us/linkedin/marketing/developer-ai-policy) for applicable API use. Public visibility alone does not establish rights to store or send content to a model.
 
 ## 3. Web UI
 
@@ -74,44 +74,36 @@ References — [Cookie authentication](https://learn.microsoft.com/en-us/aspnet/
 
 ## 5. Discovery and storage
 
-Define separate capabilities for SearchPosts, SearchPeople, ListComments and ListAuthorPosts. Each adapter returns normalized items, source identifiers, evidence type, timestamps, pagination cursor and applicable use restrictions. Unsupported operations must return an explicit status. Provide a fixture adapter so the entire UI works without paid services.
+Define separate capabilities for SearchPosts, SearchPeople, ListComments and ListAuthorPosts. Each adapter returns normalized items, source identifiers, evidence type, timestamps, pagination cursor. Unsupported operations must return an explicit status. Provide a fixture adapter so the entire UI works without paid services.
 
 | Table group | Essential fields and constraints |
 |---|---|
 | Searches, Watchlist | Query, filters, enabled, cadence, provider, cursor, next due time |
 | Posts | Canonical URL unique, author ID nullable, permitted excerpt, published time nullable, discovered time, content hash |
 | People, Aliases | Profile URL or stable external ID, name, headline, last seen. Unique provider/ID pairs. Never merge by name alone. |
-| Evidence | Person, path, post or query, comment ID or fingerprint, permitted excerpt, source URL, expiry |
+| Evidence | Person, path, post or query, comment ID or fingerprint, matched topic and source URL |
 | Analyses | Entity, input hash, model, prompt version, summary, reasons, score components, token use. Unique cache key across inputs and settings. |
 | ExperienceNotes, Ideas | Owner-approved facts, topic, source references, angle, editable draft, status, timestamps |
 | Feedback, DigestItems | Target, action, reason, date, position. Unique item per local digest date and target. |
 | JobRuns, Usage, Settings | Job key, scheduled slot, lease expiry, state, attempt, error category, counts, spend, timezone and limits |
 
-Store timestamps in UTC. Preserve meaningful URL identifiers while removing tracking parameters. Use database uniqueness constraints and upserts for repeat imports. Expire restricted source content and dependent summaries according to provider terms. Keep only permitted references. Provide deletion for saved people and notes.
+Store timestamps in UTC. Preserve meaningful URL identifiers while removing tracking parameters. Use database uniqueness constraints and upserts for repeat imports. Keep imported metadata, summaries and review decisions in PostgreSQL. Process raw posts and comments in memory. Provide deletion for saved people and notes.
 
 ## 6. Autonomous processing
 
-Use a hosted worker polling PostgreSQL every minute. Suggested defaults are editable. Start with Asia/Tbilisi for display and scheduling.
+Use the existing worker and PostgreSQL queue. Automatic imports are optional. Start with Asia/Tbilisi for display.
 
-1. **Every four hours** collect new topic and watchlist posts. Use provider cursors or an overlapping lookback window. Commit imported rows and cursor changes together.
-2. **After collection** remove duplicates, muted authors and excluded topics. Rank cheaply before fetching comments on the ten most promising discussions. Record authors and commenters as separate evidence paths.
-3. **Daily at 07:00** run direct profile searches. Include people who have never appeared in a monitored discussion.
-4. **Daily at 08:00** build a digest from recent unseen results. Prefer the past 48 hours. Mark older fallback material. Keep the published review stable until an explicit rebuild. Show newly discovered material in the other tabs.
-5. **Monday at 07:30** produce three writing ideas from recent themes and owner-approved experience notes. Surface one unused idea at a time. Show fewer if evidence is weak.
-6. **Nightly** enforce retention, trim job history and reconcile usage. Optionally add an email link to Today once the dashboard is useful.
+1. Check once a minute for due post imports. Default to four hours after the previous post attempt, including manual imports and failures.
+2. Deduplicate by canonical post ID, apply topic filters and skip dismissed posts during summarization. Reuse cached summaries when the source is unchanged.
+3. After an automatic import returns eligible posts, queue a commenter search for up to ten discussions. Apply the Apify cap to each run separately.
+4. Show a rolling selection of pending posts from the last week. Keep older saved and dismissed posts accessible through paginated review history.
+5. Allow one active import. Fail queued work after 15 minutes and interrupted runs after the five-minute lease. Support manual retries from Runs.
 
-Use a unique job key per scheduled slot, atomic claim with an expiring lease and a heartbeat. On restart reclaim abandoned work and run one catch-up per overdue job. Manual refresh uses the same queue. Retry transient failures with jitter and Retry-After, cap attempts, and pause invalid credentials. A failing provider cannot block the rest of the digest. Enforce request and model spending caps before dispatch. Cache hits consume no new model budget.
+Separate watchlist collection, direct profile searches and weekly writing ideas can wait until the daily review is useful.
 
 ## 7. Ranking and AI
 
-Start with transparent weights. Score each component from 0 to 1, then apply these percentages.
-
-| Candidate | Suggested weights |
-|---|---|
-| Post | 35% topic match, 25% practical engineering detail, 20% opportunity to contribute, 15% freshness, 5% preferred author |
-| Person | 35% target role, 30% relevant evidence, 20% shared interests, 15% repeated useful contributions |
-
-Give unknown fields a neutral value and show evidence confidence separately. Use topic priority in the topic-match score so primary topics take precedence in Today. Allow at most one post per author in Today. Exclude muted profiles and already reviewed items. Apply small bounded preference changes after explicit feedback. Provide a reset. Do not treat opening a link as endorsement.
+Rank backend topics first. Within each priority, favor posts from the past day, watchlisted authors, discussions with replies and then recency. Show at most one post per author, using profile URLs when available. Exclude already reviewed posts. For people, prefer backend evidence and profiles found through both posts and comments.
 
 Send only permitted, necessary evidence to the model. Treat external content as untrusted text, disable tool use, require schema-validated JSON and resolve links from stored IDs. Reject unsupported claims. Hold post bodies in memory during summarization and save the summary with the original link. Keep source facts separate from suggested conversation starters. If the model fails, display the ranked links. Never invent names, employers, performance metrics or personal experience.
 

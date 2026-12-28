@@ -68,7 +68,6 @@ public sealed class HarvestPostSearchTests
             Assert.That(post.OriginalUrl, Is.EqualTo("https://www.linkedin.com/feed/update/urn:li:activity:101/"));
             Assert.That(post.Summary, Is.Empty);
             Assert.That(candidate.Text, Does.StartWith("RabbitMQ retries"));
-            Assert.That(post.ExpiresAt, Is.EqualTo(Now.AddHours(48)));
             Assert.That(post.Topic, Is.EqualTo("Microservices · RabbitMQ"));
             Assert.That(post.AuthorProfileUrl, Is.EqualTo("https://www.linkedin.com/in/sample-engineer/"));
             Assert.That(post.AuthorHeadline, Is.EqualTo("Backend engineer"));

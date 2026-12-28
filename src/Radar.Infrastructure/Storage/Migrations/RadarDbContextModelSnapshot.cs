@@ -42,6 +42,9 @@ namespace Radar.Infrastructure.Storage.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<bool>("Automatic")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Detail")
                         .HasMaxLength(240)
                         .HasColumnType("character varying(240)");
@@ -156,9 +159,6 @@ namespace Radar.Infrastructure.Storage.Migrations
                     b.Property<int?>("CommentCount")
                         .HasColumnType("integer");
 
-                    b.Property<DateTimeOffset?>("ExpiresAt")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<string>("OriginalUrl")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -184,6 +184,10 @@ namespace Radar.Infrastructure.Storage.Migrations
                     b.Property<DateTimeOffset?>("ReviewedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("SourceHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("Summary")
                         .IsRequired()
                         .HasColumnType("text");
@@ -202,8 +206,6 @@ namespace Radar.Infrastructure.Storage.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ExpiresAt");
-
                     b.HasIndex("OriginalUrl")
                         .IsUnique();
 
@@ -211,8 +213,6 @@ namespace Radar.Infrastructure.Storage.Migrations
 
                     b.ToTable("posts", null, t =>
                         {
-                            t.HasCheckConstraint("post_evidence_has_expiry", "(\"OriginalUrl\" IS NULL) = (\"ExpiresAt\" IS NULL)");
-
                             t.HasCheckConstraint("valid_review_state", "\"ReviewState\" IN ('Pending', 'Saved', 'Dismissed')");
                         });
                 });

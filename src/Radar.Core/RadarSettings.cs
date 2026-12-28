@@ -18,6 +18,7 @@ public sealed record RadarSettings
     public string[] Watchlist { get; init; } = [];
     public string ExperienceNotes { get; init; } = "";
     public string TimeZoneId { get; init; } = DefaultTimeZone;
+    public bool AutomaticImports { get; init; }
     public int CollectionIntervalHours { get; init; } = 4;
     public TimeOnly PeopleSearchTime { get; init; } = new(7, 0);
     public TimeOnly DigestTime { get; init; } = new(8, 0);

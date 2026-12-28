@@ -32,7 +32,7 @@ else
         </div>
         <div>
             <dt>Next run</dt>
-            <dd>@(Model.IsBusy ? "Import in progress" : "On demand")</dd>
+            <dd>@(Model.IsBusy ? "Import in progress" : Model.NextImport is not null ? await Model.FormatTimeAsync(Model.NextImport) : "On demand")</dd>
         </div>
     </dl>
 
@@ -74,6 +74,10 @@ else
                 </div>
                 <p class="byline">
                     <time datetime="@run.RequestedAt.ToString("O")">@await Model.FormatTimeAsync(run.RequestedAt)</time>
+                    @if (run.Automatic)
+                    {
+                        <span> · Automatic</span>
+                    }
                     @if (run.RetryOf is not null)
                     {
                         <span> · Retry</span>

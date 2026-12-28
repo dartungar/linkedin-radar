@@ -21,13 +21,13 @@ public sealed record DigestPost(
     string Relevance,
     string Question,
     string? OriginalUrl = null,
-    DateTimeOffset? ExpiresAt = null,
     string? SummaryCacheKey = null,
     string? AuthorProfileUrl = null,
     string? AuthorHeadline = null,
-    int? CommentCount = null);
+    int? CommentCount = null,
+    string? SourceHash = null);
 
-public sealed record CachedPostSummary(string CacheKey, string Text);
+public sealed record CachedPostSummary(string CacheKey, string Text, string? SourceHash = null);
 
 public enum PersonDiscoveryPath { Author, Commenter, DirectSearch }
 

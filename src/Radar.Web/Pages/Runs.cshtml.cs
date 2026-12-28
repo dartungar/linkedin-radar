@@ -17,6 +17,7 @@ public sealed class RunsModel(IConfiguration configuration, DisplayClock clock,
     public int ApifyCapCents { get; private set; }
     public Guid RequestId { get; } = Guid.NewGuid();
     public IReadOnlyList<RadarRun> History { get; private set; } = [];
+    public DateTimeOffset? NextImport { get; private set; }
     public DateTimeOffset? LastPostSuccess { get; private set; }
     public DateTimeOffset? LastCommentSuccess { get; private set; }
 
@@ -27,8 +28,13 @@ public sealed class RunsModel(IConfiguration configuration, DisplayClock clock,
             return;
         }
 
-        ApifyCapCents = (await settings.ReadAsync(cancellationToken)).ApifyLimitCents;
+        var preferences = await settings.ReadAsync(cancellationToken);
+        ApifyCapCents = preferences.ApifyLimitCents;
         History = await runs.RecentAsync(cancellationToken);
+        if (HasApify && !IsBusy)
+        {
+            NextImport = await runs.NextPostImportAsync(preferences, cancellationToken);
+        }
         var successes = await runs.LastSuccessesAsync(cancellationToken);
         LastPostSuccess = successes.GetValueOrDefault(RadarRunKind.Posts);
         LastCommentSuccess = successes.GetValueOrDefault(RadarRunKind.Comments);

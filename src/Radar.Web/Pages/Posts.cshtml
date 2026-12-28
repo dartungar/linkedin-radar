@@ -31,8 +31,22 @@
             <form class="post-actions" method="post" asp-page="/Posts" asp-page-handler="Restore">
                 <input type="hidden" name="postId" value="@post.Id" />
                 <input type="hidden" name="state" value="@Model.State" />
-                <button class="quiet-button" type="submit">Return to Today</button>
+                <input type="hidden" name="offset" value="@Model.Offset" />
+                <button class="quiet-button" type="submit">@(saved ? "Remove from saved" : "Undo dismissal")</button>
             </form>
         </article>
+    }
+    @if (Model.Offset > 0 || Model.HasMore)
+    {
+        <nav class="post-actions" aria-label="Review history pages">
+            @if (Model.Offset > 0)
+            {
+                <a class="quiet-button" asp-page="/Posts" asp-route-state="@Model.State" asp-route-offset="@Model.PreviousOffset">Newer</a>
+            }
+            @if (Model.HasMore)
+            {
+                <a class="quiet-button" asp-page="/Posts" asp-route-state="@Model.State" asp-route-offset="@Model.NextOffset">Older</a>
+            }
+        </nav>
     }
 </section>

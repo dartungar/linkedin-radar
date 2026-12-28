@@ -7,12 +7,13 @@ public sealed class PostgresRunStore(RadarDbContext database, TimeProvider clock
 {
     private IQueryable<RadarRun> Runs => database.Runs.AsNoTracking();
 
-    public async Task<bool> EnqueueAsync(Guid id, RadarRunKind kind, Guid? retryOf = null, CancellationToken cancellationToken = default)
+    public async Task<bool> EnqueueAsync(Guid id, RadarRunKind kind, Guid? retryOf = null,
+        CancellationToken cancellationToken = default, bool automatic = false)
     {
         await ExpireAbandonedAsync(cancellationToken);
         return await database.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO radar_runs ("Id", "Kind", "State", "RequestedAt", "RetryOf")
-            VALUES ({id}, {kind.ToString()}, 'Queued', {clock.GetUtcNow()}, {retryOf})
+            INSERT INTO radar_runs ("Id", "Kind", "State", "RequestedAt", "RetryOf", "Automatic")
+            VALUES ({id}, {kind.ToString()}, 'Queued', {clock.GetUtcNow()}, {retryOf}, {automatic})
             ON CONFLICT DO NOTHING
             """, cancellationToken) == 1;
     }
@@ -43,9 +44,25 @@ public sealed class PostgresRunStore(RadarDbContext database, TimeProvider clock
     public Task<RadarRun?> ReadAsync(Guid id, CancellationToken cancellationToken = default) =>
         Runs.SingleOrDefaultAsync(run => run.Id == id, cancellationToken);
 
-    public async Task<IReadOnlyList<RadarRun>> RecentAsync(CancellationToken cancellationToken = default) =>
-        await Runs.OrderByDescending(run => run.RequestedAt).ThenByDescending(run => run.Id).Take(30)
+    public async Task<DateTimeOffset?> NextPostImportAsync(RadarSettings settings, CancellationToken ct)
+    {
+        if (!settings.AutomaticImports || settings.ApifyLimitCents == 0)
+        {
+            return null;
+        }
+
+        // Manual imports and failed attempts both restart the interval.
+        var last = await Runs.Where(run => run.Kind == RadarRunKind.Posts)
+            .MaxAsync(run => run.FinishedAt, ct);
+        return last?.AddHours(settings.CollectionIntervalHours) ?? clock.GetUtcNow();
+    }
+
+    public async Task<IReadOnlyList<RadarRun>> RecentAsync(CancellationToken cancellationToken = default)
+    {
+        await ExpireAbandonedAsync(cancellationToken);
+        return await Runs.OrderByDescending(run => run.RequestedAt).ThenByDescending(run => run.Id).Take(30)
             .ToListAsync(cancellationToken);
+    }
 
     public Task<Dictionary<RadarRunKind, DateTimeOffset?>> LastSuccessesAsync(CancellationToken cancellationToken = default) =>
         Runs.Where(run => run.State == RadarRunState.Succeeded || run.State == RadarRunState.Partial)
@@ -75,11 +92,15 @@ public sealed class PostgresRunStore(RadarDbContext database, TimeProvider clock
     private Task<int> ExpireAbandonedAsync(CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
-        return Runs.Where(run => run.State == RadarRunState.Running && run.LeaseUntil <= now)
+        var cutoff = now.AddMinutes(-15);
+        return Runs.Where(run => (run.State == RadarRunState.Running && run.LeaseUntil <= now)
+                || (run.State == RadarRunState.Queued && run.RequestedAt <= cutoff))
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(run => run.State, RadarRunState.Failed)
                 .SetProperty(run => run.FinishedAt, now)
                 .SetProperty(run => run.LeaseUntil, (DateTimeOffset?)null)
-                .SetProperty(run => run.Detail, "Radar stopped before the run finished. Check Apify before retrying."), cancellationToken);
+                .SetProperty(run => run.Detail, run => run.State == RadarRunState.Queued
+                    ? "The worker did not start this import within 15 minutes."
+                    : "Radar stopped before the run finished. Check Apify before retrying."), cancellationToken);
     }
 }

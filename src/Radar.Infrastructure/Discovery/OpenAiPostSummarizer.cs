@@ -40,7 +40,8 @@ public sealed class OpenAiPostSummarizer(
     public async Task<PostSummaryResult> SummarizeAsync(
         IReadOnlyList<HarvestPostCandidate> candidates,
         IReadOnlyDictionary<string, CachedPostSummary> cache,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlySet<string>? dismissed = null)
     {
         var ordered = candidates.OrderBy(candidate => candidate.Post.Topic == BackendTopics.Frontend)
             .ThenByDescending(candidate => candidate.Post.PublishedAt).ToArray();
@@ -48,15 +49,20 @@ public sealed class OpenAiPostSummarizer(
         var pending = new List<SummaryWork>();
         for (var index = 0; index < ordered.Length; index++)
         {
-            var text = LimitSource(ordered[index].Text);
+            var source = ordered[index].Text;
+            var sourceHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
+            var text = LimitSource(source);
             var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{model}\0{Instructions}\0{text}")));
-            if (cache.TryGetValue(posts[index].Id, out var cached) && cached.CacheKey == key)
+            var canGenerate = maxNewSummaries > 0 && !string.IsNullOrWhiteSpace(model) &&
+                !string.IsNullOrWhiteSpace(apiKey) && dismissed?.Contains(posts[index].Id) != true;
+            if (cache.TryGetValue(posts[index].Id, out var cached) && cached.SourceHash == sourceHash &&
+                (!canGenerate || cached.CacheKey == key))
             {
-                posts[index] = posts[index] with { Summary = cached.Text, SummaryCacheKey = key };
+                posts[index] = posts[index] with { Summary = cached.Text, SummaryCacheKey = cached.CacheKey, SourceHash = sourceHash };
             }
-            else if (pending.Count < maxNewSummaries && text.Length > 0)
+            else if (canGenerate && pending.Count < maxNewSummaries && text.Length > 0)
             {
-                pending.Add(new SummaryWork(index, text, key));
+                pending.Add(new SummaryWork(index, text, key, sourceHash));
             }
         }
 
@@ -100,7 +106,7 @@ public sealed class OpenAiPostSummarizer(
             if (summary is { Length: > 0 and <= MaxSummaryLength } && !summary.Any(char.IsControl)
                 && !CopiesText(work.Text, summary))
             {
-                posts[work.PostIndex] = posts[work.PostIndex] with { Summary = summary, SummaryCacheKey = work.CacheKey };
+                posts[work.PostIndex] = posts[work.PostIndex] with { Summary = summary, SummaryCacheKey = work.CacheKey, SourceHash = work.SourceHash };
             }
         }
 
@@ -183,7 +189,7 @@ public sealed class OpenAiPostSummarizer(
         return false;
     }
 
-    private sealed record SummaryWork(int PostIndex, string Text, string CacheKey);
+    private sealed record SummaryWork(int PostIndex, string Text, string CacheKey, string SourceHash);
     private sealed record ApiResponse(string? Status, OutputItem?[]? Output, TokenUsage? Usage);
     private sealed record TokenUsage([property: JsonPropertyName("total_tokens")] int? TotalTokens);
     private sealed record OutputItem(string? Type, string? Role, OutputContent?[]? Content);

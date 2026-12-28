@@ -84,7 +84,7 @@
 
             <section class="settings-card" aria-labelledby="people-preferences-heading">
                 <h2 id="people-preferences-heading">People and writing</h2>
-                <p class="field-hint">Saved for profile search, watchlist imports and writing ideas.</p>
+                <p class="field-hint">Watchlisted authors get priority in Today. Roles, regions and notes are saved for future use.</p>
 
                 <label asp-for="Input.Roles">Target roles</label>
                 <textarea asp-for="Input.Roles" rows="4" aria-describedby="roles-hint"></textarea>
@@ -105,11 +105,14 @@
 
             <section class="settings-card" aria-labelledby="schedule-heading">
                 <h2 id="schedule-heading">Schedule</h2>
-                <p class="field-hint">Times use the time zone above. Imports currently run on demand.</p>
+                <label><input asp-for="Input.AutomaticImports" /> Automatically import posts and commenters</label>
+                <p class="field-hint">Each cycle can start two paid Apify runs. The cap applies to each run separately.
+                    When enabled, the worker starts within a minute if a post import is due.</p>
 
                 <label asp-for="Input.CollectionIntervalHours">Hours between imports</label>
                 <input asp-for="Input.CollectionIntervalHours" min="1" max="24" />
 
+                <p class="field-hint">The following times are saved for future features.</p>
                 <label asp-for="Input.PeopleSearchTime">Daily profile search</label>
                 <input asp-for="Input.PeopleSearchTime" type="time" asp-format="{0:HH:mm}" />
 
