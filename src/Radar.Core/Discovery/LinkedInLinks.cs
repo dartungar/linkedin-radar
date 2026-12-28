@@ -1,14 +1,31 @@
 using System.Text.RegularExpressions;
 
-namespace Radar.ProviderProbe;
+namespace Radar.Core.Discovery;
 
-internal enum LinkKind { Post, Profile }
+public enum LinkKind { Post, Profile }
 
-internal static class LinkedInLinks
+public static class LinkedInLinks
 {
     private static readonly Regex DirectPost = new(
         @"^/(?:posts/[^/]+-(?<type>activity|share|ugcPost)-(?<id>[0-9]+)(?:-[^/]+)?|feed/update/urn:li:(?<type>activity|share|ugcPost):(?<id>[0-9]+))$",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+    public static string? GetProfileUrl(string? url)
+    {
+        if (GetIdentity(url, LinkKind.Profile) is not { } path)
+        {
+            return null;
+        }
+
+        var identifier = path["/in/".Length..];
+        if (identifier is "." or ".." || identifier.Any(character => char.IsControl(character) || char.IsWhiteSpace(character)))
+        {
+            return null;
+        }
+
+        var canonical = $"https://www.linkedin.com/in/{Uri.EscapeDataString(identifier)}/";
+        return canonical.Length <= 500 ? canonical : null;
+    }
 
     public static string? GetIdentity(string? url, LinkKind kind)
     {

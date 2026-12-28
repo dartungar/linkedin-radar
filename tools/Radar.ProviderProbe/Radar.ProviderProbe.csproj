@@ -7,4 +7,7 @@
     <!-- The SDK's GitHub Source Link provider rejects this repository's SHA-256 commit IDs. -->
     <EnableSourceLink>false</EnableSourceLink>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Radar.Core/Radar.Core.csproj" />
+  </ItemGroup>
 </Project>

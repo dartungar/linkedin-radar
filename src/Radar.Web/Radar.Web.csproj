@@ -5,6 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" PrivateAssets="all" />
     <ProjectReference Include="../Radar.Core/Radar.Core.csproj" />
     <ProjectReference Include="../Radar.Infrastructure/Radar.Infrastructure.csproj" />
   </ItemGroup>

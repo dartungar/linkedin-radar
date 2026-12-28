@@ -1,0 +1,77 @@
+x-database-environment: &database-environment
+  ConnectionStrings__Radar: Host=/var/run/postgresql;Database=radar;Username=radar
+  PGPASSWORD: ${RADAR_DB_PASSWORD:?Set RADAR_DB_PASSWORD in .env}
+
+services:
+  db:
+    image: postgres:17-alpine
+    command: ["postgres", "-c", "listen_addresses=localhost"]
+    environment:
+      POSTGRES_DB: radar
+      POSTGRES_USER: radar
+      POSTGRES_PASSWORD: ${RADAR_DB_PASSWORD:?Set RADAR_DB_PASSWORD in .env}
+      POSTGRES_INITDB_ARGS: --auth-local=scram-sha-256
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "radar", "-d", "radar"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - postgres-socket:/var/run/postgresql
+    restart: unless-stopped
+
+  migrate:
+    build: .
+    command: ["--migrate"]
+    environment: *database-environment
+    volumes:
+      - postgres-socket:/var/run/postgresql:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build: .
+    user: "${RADAR_UID:-1000}:${RADAR_GID:-1000}"
+    environment:
+      <<: *database-environment
+      AUTH__LOGIN: ${AUTH__LOGIN:?Set AUTH__LOGIN in .env}
+      AUTH__PASSWORD: ${AUTH__PASSWORD:?Set AUTH__PASSWORD in .env}
+      ASPNETCORE_URLS: https://+:8443
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /https/radar.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: ${RADAR_HTTPS_PASSWORD:?Set RADAR_HTTPS_PASSWORD in .env}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${RADAR_HTTPS_PORT:-7043}:8443"
+    volumes:
+      - postgres-socket:/var/run/postgresql:ro
+      - type: bind
+        source: ${RADAR_HTTPS_CERTIFICATE:-./.radar/radar.pfx}
+        target: /https/radar.pfx
+        read_only: true
+        bind:
+          create_host_path: false
+    restart: unless-stopped
+
+  harvest-import:
+    profiles: [harvest]
+    build: .
+    network_mode: bridge
+    command: ["--import-harvest"]
+    environment:
+      <<: *database-environment
+      APIFY_API_KEY: ${APIFY_API_KEY:-}
+      AI__MODEL: ${AI__MODEL:-}
+      AI__APIKEY: ${AI__APIKEY:-}
+    volumes:
+      - postgres-socket:/var/run/postgresql:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  postgres-data:
+  postgres-socket:

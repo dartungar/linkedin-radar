@@ -11,11 +11,19 @@
         <time class="dateline" datetime="@date.ToString("yyyy-MM-dd")">@date.ToString("dddd, MMMM d")</time>
         <h1>Today</h1>
     </div>
-    @if (digest.IsPreview)
-    {
-        <p class="preview-note">Preview with sample data</p>
-    }
+    <div class="header-actions">
+        @if (digest.IsPreview)
+        {
+            <p class="preview-note">Preview with sample data</p>
+        }
+        @if (Model.CanReview)
+        {
+            <a class="quiet-button" asp-page="/Posts" asp-route-state="Saved">Review history</a>
+        }
+    </div>
 </header>
+
+<partial name="_PostReviewNotice" model="true" />
 
 <div class="digest">
     <section id="posts" aria-labelledby="posts-heading">
@@ -27,22 +35,16 @@
         @foreach (var post in digest.Posts.Take(5))
         {
             <article class="post-card">
-                <p class="topic">@post.Topic</p>
-                <h3>@post.Title</h3>
-                <p class="byline">
-                    @post.Author <span aria-hidden="true">·</span>
-                    @if (post.PublishedAt is { } published)
-                    {
-                        <time datetime="@published.ToString("O")">@TodayModel.ToLocal(published).ToString("MMM d, HH:mm")</time>
-                    }
-                    else
-                    {
-                        <span>Date unknown</span>
-                    }
-                </p>
-                <p>@post.Summary</p>
-                <p class="relevance"><strong>Why it fits</strong> @post.Relevance</p>
-                <p class="discussion-question"><strong>Ask</strong> @post.Question</p>
+                <partial name="_DigestPost" model="post" />
+                @if (Model.CanReview)
+                {
+                    <form class="post-actions" method="post" asp-page="/Posts" asp-page-handler="Save">
+                        <input type="hidden" name="postId" value="@post.Id" />
+                        <input type="hidden" name="fromToday" value="true" />
+                        <button class="quiet-button" type="submit">Save</button>
+                        <button class="quiet-button" type="submit" asp-page="/Posts" asp-page-handler="Dismiss">Dismiss</button>
+                    </form>
+                }
             </article>
         }
     </section>
@@ -52,16 +54,32 @@
             <h2 id="people-heading">People to review</h2>
             @if (digest.People.Count == 0)
             {
-                <p class="empty">No people to review today.</p>
+                <p class="empty">No author profiles are available from the current discussions.</p>
             }
             <ul class="people-list">
                 @foreach (var person in digest.People.Take(3))
                 {
                     <li>
                         <p class="topic">@person.DiscoveryPath</p>
-                        <h3>@person.Name</h3>
-                        <p class="byline">@person.Role</p>
+                        <h3>
+                            @if (person.ProfileUrl is { } profileUrl)
+                            {
+                                <a href="@profileUrl" rel="noreferrer">@person.Name</a>
+                            }
+                            else
+                            {
+                                @person.Name
+                            }
+                        </h3>
+                        @if (!string.IsNullOrWhiteSpace(person.Role))
+                        {
+                            <p class="byline">@person.Role</p>
+                        }
                         <p>@person.Evidence</p>
+                        @if (person.EvidenceUrl is { } evidenceUrl)
+                        {
+                            <p class="relevance"><a href="@evidenceUrl" rel="noreferrer">Read discussion</a></p>
+                        }
                     </li>
                 }
             </ul>

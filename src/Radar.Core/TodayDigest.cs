@@ -12,14 +12,23 @@ public sealed record TodayDigest(
     bool IsPreview);
 
 public sealed record DigestPost(
+    string Id,
     string Topic,
     string Title,
     string Author,
     DateTimeOffset? PublishedAt,
     string Summary,
     string Relevance,
-    string Question);
+    string Question,
+    string? OriginalUrl = null,
+    DateTimeOffset? ExpiresAt = null,
+    string? SummaryCacheKey = null,
+    string? AuthorProfileUrl = null,
+    string? AuthorHeadline = null);
 
-public sealed record DigestPerson(string Name, string Role, string DiscoveryPath, string Evidence);
+public sealed record CachedPostSummary(string CacheKey, string Text);
+
+public sealed record DigestPerson(string Name, string Role, string DiscoveryPath, string Evidence,
+    string? ProfileUrl = null, string? EvidenceUrl = null);
 
 public sealed record DigestIdea(string Title, string Angle);

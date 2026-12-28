@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!src
+!src/**
+**/bin
+**/obj
+**/.env*
+**/*.pfx
+**/*.pem
+**/*.key

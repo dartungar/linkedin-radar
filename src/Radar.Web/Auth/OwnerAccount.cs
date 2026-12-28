@@ -12,10 +12,11 @@ public sealed class OwnerAccount
     private readonly string login;
     private readonly string passwordHash;
 
-    public OwnerAccount()
+    public OwnerAccount(string contentRoot)
     {
-        login = ReadRequired("AUTH__LOGIN");
-        passwordHash = passwordHasher.HashPassword(login, ReadRequired("AUTH__PASSWORD"));
+        var credentials = OwnerCredentials.Read(contentRoot);
+        login = credentials.Login;
+        passwordHash = passwordHasher.HashPassword(login, credentials.Password);
     }
 
     public string StartupId { get; } = Guid.NewGuid().ToString("N");
@@ -30,12 +31,4 @@ public sealed class OwnerAccount
     public ClaimsPrincipal CreatePrincipal() => new(new ClaimsIdentity(
         [new Claim(ClaimTypes.NameIdentifier, "owner"), new Claim(StartupClaim, StartupId)],
         CookieAuthenticationDefaults.AuthenticationScheme));
-
-    private static string ReadRequired(string name)
-    {
-        var value = Environment.GetEnvironmentVariable(name);
-        return string.IsNullOrWhiteSpace(value)
-            ? throw new InvalidOperationException($"Set {name} before starting Radar.")
-            : value;
-    }
 }

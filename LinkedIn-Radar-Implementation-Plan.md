@@ -15,7 +15,7 @@ The owner controls interests and schedules through the UI. Credentials and API k
 
 ## 2. First milestone — prove access before building around a provider
 
-Time-box the initial investigation to 1–2 developer days. Build a small .NET console probe that outputs a comparison table. Run it against a web search API for indexed public results and, where available, an authorized data provider with explicit permissions for the intended use. Treat vendor claims as hypotheses.
+Time-box the initial investigation to 1–2 developer days. Build a small .NET console probe that outputs a comparison table. Run it against a web search API for indexed public results and, where available, an authorized data provider with explicit permissions for the intended use. Treat vendor claims as hypotheses. The scenarios below define the initial comparison. The first live digest follows the topic priorities under First visit.
 
 | Discovery path | Probe | Evidence required |
 |---|---|---|
@@ -49,7 +49,7 @@ Design for desktop and mobile. Make Today the default page. Avoid infinite scrol
 
 **Person card.** Show name, verified profile link, role if known, discovery path and a specific reason to connect. For commenters, show what they contributed and link to the discussion. Collapse multiple discoveries into one card. Distinguish following someone inside Radar from following them on LinkedIn.
 
-**First visit.** Offer editable defaults for .NET, C#, ASP.NET Core, Angular, React, RabbitMQ, SQL Server and legacy modernization. Include engineering managers, senior engineers and recruiters. Leave geography open. Run a preview and show which sources worked. Empty, stale, unavailable and failed states should be distinguishable.
+**First visit.** Offer editable defaults for .NET and C#, backend engineering, microservices, software architecture, ASP.NET Core, and SQL with an emphasis on SQL Server (MSSQL) and PostgreSQL. Treat RabbitMQ and legacy modernization as subjects within backend engineering and architecture. Keep Angular and other frontend topics secondary, with no reserved slots in Today. Include engineering managers, senior engineers and recruiters. Leave geography open. Run a preview and show which sources worked. Empty, stale, unavailable and failed states should be distinguishable.
 
 ## 4. Single-user authentication
 
@@ -64,7 +64,7 @@ Use ASP.NET Core cookie authentication without an Identity user database. No reg
 | DATA__APIKEY | Optional second provider credential |
 | AI__APIKEY and AI__MODEL | Required only for model-assisted features |
 
-1. Read login and password from the process environment at startup. Fail closed if absent or blank. Never ship default credentials. Keep real values out of source control, Docker images, logs, diagnostics, the browser and application tables. Commit only empty placeholders.
+1. Read login and password from the process environment at startup. For local runs, use the ignored `.env` file for variables absent from the process environment. Fail closed if either credential is absent or blank. Never ship default credentials. Keep real values out of source control, Docker images, logs, diagnostics, the browser and application tables. Commit only empty placeholders.
 2. On startup create a salted in-memory password hash with PasswordHasher. Verify every attempt against that hash, including unknown logins. Apply per-client and global login throttling. Trust forwarded client addresses only from the configured proxy.
 3. Require authentication by default. Allow anonymous access to the login page and necessary static assets only. Use antiforgery validation on all state-changing forms, including login, logout and manual refresh. Accept local return URLs only.
 4. Issue a Secure, HttpOnly, SameSite=Lax cookie with an eight-hour absolute lifetime over HTTPS. Include a random startup identifier in the ticket and reject mismatches in ValidatePrincipal. This deliberately signs the owner out on every restart, including credential rotation. Run a single replica.
@@ -111,9 +111,9 @@ Start with transparent weights. Score each component from 0 to 1, then apply the
 | Post | 35% topic match, 25% practical engineering detail, 20% opportunity to contribute, 15% freshness, 5% preferred author |
 | Person | 35% target role, 30% relevant evidence, 20% shared interests, 15% repeated useful contributions |
 
-Give unknown fields a neutral value and show evidence confidence separately. Allow at most one post per author in Today. Exclude muted profiles and already reviewed items. Apply small bounded preference changes after explicit feedback. Provide a reset. Do not treat opening a link as endorsement.
+Give unknown fields a neutral value and show evidence confidence separately. Use topic priority in the topic-match score so primary topics take precedence in Today. Allow at most one post per author in Today. Exclude muted profiles and already reviewed items. Apply small bounded preference changes after explicit feedback. Provide a reset. Do not treat opening a link as endorsement.
 
-Send only permitted, necessary evidence to the model. Treat external content as untrusted text, disable tool use, require schema-validated JSON and resolve links from stored IDs. Reject unsupported claims. Keep source facts separate from suggested conversation starters. If the model fails, display ranked excerpts and links. Never invent names, employers, performance metrics or personal experience.
+Send only permitted, necessary evidence to the model. Treat external content as untrusted text, disable tool use, require schema-validated JSON and resolve links from stored IDs. Reject unsupported claims. Hold post bodies in memory during summarization and save the summary with the original link. Keep source facts separate from suggested conversation starters. If the model fails, display the ranked links. Never invent names, employers, performance metrics or personal experience.
 
 Example idea — pair a discussion about duplicate message delivery with the owner's RabbitMQ chat migration. Ask which delivery guarantees changed and how message loss was measured. Include figures only after the owner approves them for publication.
 
