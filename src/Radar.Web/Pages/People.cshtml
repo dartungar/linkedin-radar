@@ -16,11 +16,24 @@
     </div>
 </header>
 
+@if (Model.CanReview)
+{
+    <nav class="review-filters" aria-label="Review status">
+        <a class="quiet-button" asp-page="/People" asp-route-path="@Model.Path"
+           aria-current="@(Model.Status is null ? "page" : null)">Recent</a>
+        @foreach (var status in Enum.GetValues<PersonReviewStatus>())
+        {
+            <a class="quiet-button" asp-page="/People" asp-route-path="@(Model.IsPreview ? null : Model.Path)" asp-route-status="@status"
+               aria-current="@(Model.Status == status ? "page" : null)">@status</a>
+        }
+    </nav>
+}
 <nav class="review-filters" aria-label="Discovery path">
-    <a class="quiet-button" asp-page="/People" aria-current="@(Model.Path is null ? "page" : null)">All</a>
-    <a class="quiet-button" asp-page="/People" asp-route-path="Author"
+    <a class="quiet-button" asp-page="/People" asp-route-status="@Model.Status"
+       aria-current="@(Model.Path is null ? "page" : null)">All sources</a>
+    <a class="quiet-button" asp-page="/People" asp-route-status="@Model.Status" asp-route-path="Author"
        aria-current="@(Model.Path == PersonDiscoveryPath.Author ? "page" : null)">Authors</a>
-    <a class="quiet-button" asp-page="/People" asp-route-path="Commenter"
+    <a class="quiet-button" asp-page="/People" asp-route-status="@Model.Status" asp-route-path="Commenter"
        aria-current="@(Model.Path == PersonDiscoveryPath.Commenter ? "page" : null)">Commenters</a>
     @if (Model.IsPreview)
     {
@@ -30,14 +43,39 @@
 </nav>
 
 <div class="review-list">
-    @if (Model.People.Count == 0)
+    @if (!Model.IsPreview)
     {
-        <p class="empty">@(Model.Path == PersonDiscoveryPath.Commenter
-            ? "No commenters from current discussions have matched your topics yet."
-            : "No matching profiles are available from current discussions.")</p>
+        <p class="byline">Follow in Radar adds someone to your watchlist. Any review action removes them from Today’s people suggestions. Nothing changes on LinkedIn.</p>
+    }
+    <partial name="_PersonReviewNotice" model="Model.List" />
+    @if (Model.List.Items.Count == 0)
+    {
+        <p class="empty">@(Model.Status switch
+        {
+            PersonReviewStatus.Following => "No followed profiles match this view.",
+            PersonReviewStatus.Muted => "No muted profiles match this view.",
+            PersonReviewStatus.Contacted => "No contacted profiles match this view.",
+            _ when Model.Path == PersonDiscoveryPath.Commenter => "No commenters from current discussions have matched your topics yet.",
+            _ => "No matching profiles are available from current discussions."
+        })</p>
     }
     else
     {
-        <partial name="_PeopleList" model="Model.People" />
+        <partial name="_PeopleList" model="Model.List" />
+    }
+    @if (Model.Offset > 0 || Model.HasMore)
+    {
+        <nav class="post-actions" aria-label="People pages">
+            @if (Model.Offset > 0)
+            {
+                <a class="quiet-button" asp-page="/People" asp-route-status="@Model.Status" asp-route-path="@Model.Path"
+                   asp-route-offset="@Math.Max(0, Model.Offset - PeopleModel.PageSize)">Previous</a>
+            }
+            @if (Model.HasMore)
+            {
+                <a class="quiet-button" asp-page="/People" asp-route-status="@Model.Status" asp-route-path="@Model.Path"
+                   asp-route-offset="@(Model.Offset + PeopleModel.PageSize)">Next</a>
+            }
+        </nav>
     }
 </div>

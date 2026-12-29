@@ -33,6 +33,7 @@ public enum PersonDiscoveryPath { Author, Commenter, DirectSearch }
 
 public sealed record PersonEvidence(PersonDiscoveryPath Path, string Reason, string? Url = null, bool OpensComment = false);
 
-public sealed record DigestPerson(string Name, string Role, string? ProfileUrl, IReadOnlyList<PersonEvidence> Evidence);
+public sealed record DigestPerson(string Name, string Role, string? ProfileUrl, IReadOnlyList<PersonEvidence> Evidence,
+    bool Following = false, bool Muted = false, bool Contacted = false);
 
 public sealed record DigestIdea(string Title, string Angle);

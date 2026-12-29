@@ -138,6 +138,23 @@ namespace Radar.Infrastructure.Storage.Migrations
                     b.ToTable("commenters", (string)null);
                 });
 
+            modelBuilder.Entity("Radar.Infrastructure.Storage.StoredPersonReview", b =>
+                {
+                    b.Property<string>("ProfileUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("ContactedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("MutedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("ProfileUrl");
+
+                    b.ToTable("person_reviews", (string)null);
+                });
+
             modelBuilder.Entity("Radar.Infrastructure.Storage.StoredPost", b =>
                 {
                     b.Property<string>("Id")

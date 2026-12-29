@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using NUnit.Framework;
 using Radar.Core;
+using Radar.Infrastructure.Discovery;
 using Radar.Infrastructure.Storage;
 
 namespace Radar.Tests;
@@ -57,7 +58,7 @@ public sealed class PostgresTests
         clock.Now = clock.Now.AddDays(3);
         await PostImport.ImportAsync(database, posts.Select(post =>
             post with { Author = "Bob", AuthorProfileUrl = null, AuthorHeadline = null }).ToArray());
-        Assert.That((await store.ListPeopleAsync(10, null, default)).People, Is.Empty);
+        Assert.That((await new PostgresPersonReviewStore(database, clock).ListPeopleAsync(10, null, default)).People, Is.Empty);
         Assert.That(await PostImport.DismissedAsync(database, posts.Select(post => post.Id).ToArray(), default),
             Is.EquivalentTo(new[] { posts[0].Id }));
 
@@ -68,6 +69,102 @@ public sealed class PostgresTests
         var first = await store.ListAsync(PostReviewState.Saved, 25, default);
         var second = await store.ListAsync(PostReviewState.Saved, 25, default, 25);
         Assert.That(first.Concat(second).Select(post => post.Id), Is.EquivalentTo(posts.Skip(1).Select(post => post.Id)));
+    }
+
+    [Test]
+    public async Task ReviewedProfilesLeaveTodayBeforeRankingAndRemainManageableAfterExpiry()
+    {
+        await using var transaction = await database.Database.BeginTransactionAsync();
+        var people = new PostgresPersonReviewStore(database, clock);
+        var digest = new PostgresPostReviewStore(database, clock);
+        var settings = new PostgresRadarSettingsStore(database);
+        const string ada = "https://www.linkedin.com/in/ada/";
+        const string otherAda = "https://www.linkedin.com/in/other-ada/";
+        const string commenter = "https://www.linkedin.com/in/commenter/";
+        var posts = new[] { ada, otherAda, "https://www.linkedin.com/in/bob/", "https://www.linkedin.com/in/kim/",
+                "https://www.linkedin.com/in/lee/" }
+            .Select((url, i) => new DigestPost($"linkedin:activity:{i}", "SQL Server", "Discussion",
+                i < 2 ? "Ada" : $"Author {i}", clock.Now.AddMinutes(-i - 1), "", "", "",
+                $"https://www.linkedin.com/feed/update/urn:li:activity:{i}/", AuthorProfileUrl: url)).ToArray();
+        await PostImport.ImportAsync(database, posts);
+        var comments = new HarvestCommentMatch[]
+        {
+            new(posts[1].Id, "100", "https://www.linkedin.com/in/Ada/", "Ada", "Developer", "SQL Server", clock.Now, null),
+            new(posts[1].Id, "101", commenter, "Lin", "Engineer", "SQL Server", clock.Now, null)
+        };
+        await CommentImport.ImportAsync(database, comments, clock.Now);
+        var recent = (await people.ListPeopleAsync(10, null, default)).People;
+        Assert.That(recent.Count(person => person.Name == "Ada"), Is.EqualTo(2));
+        Assert.That(recent.First().Evidence.Select(e => e.Path),
+            Is.EquivalentTo(new[] { PersonDiscoveryPath.Author, PersonDiscoveryPath.Commenter }));
+
+        Assert.That(await people.ChangeAsync("https://uk.linkedin.com/in/ada/?ref=test", PersonReviewAction.Follow, default),
+            Is.EqualTo(PersonReviewResult.Changed));
+        Assert.That((await settings.ReadAsync()).Watchlist, Is.EqualTo(new[] { ada }));
+        Assert.That(await people.ChangeAsync(ada, PersonReviewAction.Follow, default), Is.EqualTo(PersonReviewResult.Unchanged));
+        await people.ChangeAsync(otherAda, PersonReviewAction.Mute, default);
+        await people.ChangeAsync(commenter, PersonReviewAction.MarkContacted, default);
+        await people.ChangeAsync(ada, PersonReviewAction.MarkContacted, default);
+        await PostImport.ImportAsync(database, posts);
+        await CommentImport.ImportAsync(database, comments, clock.Now);
+        database.ChangeTracker.Clear();
+
+        var today = await digest.ListTodayAsync(5, default);
+        Assert.That(today.People.Select(person => person.ProfileUrl), Is.EqualTo(posts.Skip(2).Select(post => post.AuthorProfileUrl)));
+        var followed = (await people.ListPeopleAsync(10, PersonDiscoveryPath.Commenter, default, PersonReviewStatus.Following)).People.Single();
+        Assert.That(followed.Following && followed.Contacted && !followed.Muted, Is.True);
+        Assert.That(followed.Evidence.Count, Is.EqualTo(2));
+        Assert.That((await people.ListPeopleAsync(10, PersonDiscoveryPath.Commenter, default, PersonReviewStatus.Muted)).People, Is.Empty);
+        await people.ChangeAsync(ada, PersonReviewAction.UndoContacted, default);
+        Assert.That((await digest.ListTodayAsync(5, default)).People.Any(person => person.Name == "Ada"), Is.False);
+        await people.ChangeAsync(ada, PersonReviewAction.Unfollow, default);
+        Assert.That((await settings.ReadAsync()).Watchlist, Is.Empty);
+        Assert.That((await digest.ListTodayAsync(5, default)).People.First().Name, Is.EqualTo("Ada"));
+
+        Assert.That(await settings.TrySaveAsync(new RadarSettings { Watchlist = [ada] }, []), Is.True);
+        Assert.That((await digest.ListTodayAsync(5, default)).People.Any(person => person.Name == "Ada"), Is.False);
+        clock.Now = clock.Now.AddDays(8);
+        Assert.That((await people.ListPeopleAsync(10, null, default)).People, Is.Empty);
+        Assert.That((await people.ListPeopleAsync(10, null, default, PersonReviewStatus.Following)).People.Single().Name, Is.EqualTo("Ada"));
+        Assert.That((await people.ListPeopleAsync(10, null, default, PersonReviewStatus.Muted)).People.Single().ProfileUrl, Is.EqualTo(otherAda));
+        Assert.That((await people.ListPeopleAsync(10, null, default, PersonReviewStatus.Contacted)).People.Single().ProfileUrl, Is.EqualTo(commenter));
+        await people.ChangeAsync(otherAda, PersonReviewAction.Unmute, default);
+        await people.ChangeAsync(commenter, PersonReviewAction.UndoContacted, default);
+        Assert.That((await people.ListPeopleAsync(10, null, default, PersonReviewStatus.Muted)).People, Is.Empty);
+        Assert.That((await people.ListPeopleAsync(10, null, default, PersonReviewStatus.Contacted)).People, Is.Empty);
+    }
+
+    [Test]
+    public async Task WatchlistEditsSupportProfilesWithoutEvidenceAndRespectTheSettingsLimit()
+    {
+        await using var transaction = await database.Database.BeginTransactionAsync();
+        var people = new PostgresPersonReviewStore(database, clock);
+        var settings = new PostgresRadarSettingsStore(database);
+        var urls = Enumerable.Range(1, RadarSettings.MaximumWatchlistSize)
+            .Select(i => $"https://www.linkedin.com/in/person-{i}/").ToArray();
+        var original = new RadarSettings { Watchlist = urls, ApifyLimitCents = 17 };
+        Assert.That(await settings.TrySaveAsync(original, []), Is.True);
+        var page = await people.ListPeopleAsync(10, null, default, PersonReviewStatus.Following, 10);
+        Assert.That(page.IsPreview, Is.False);
+        Assert.That(page.People, Has.Count.EqualTo(10));
+        Assert.That(page.People.All(person => person.Following && person.Evidence.Count == 0), Is.True);
+        const string candidate = "https://www.linkedin.com/in/new/";
+        Assert.That(await people.ChangeAsync(candidate, PersonReviewAction.Follow, default), Is.EqualTo(PersonReviewResult.UnknownProfile));
+        Assert.That(await people.ChangeAsync("https://example.org/in/new/", PersonReviewAction.Mute, default),
+            Is.EqualTo(PersonReviewResult.UnknownProfile));
+        await PostImport.ImportAsync(database, [new DigestPost("linkedin:activity:1", "SQL", "Post", "New", clock.Now,
+            "", "", "", "https://www.linkedin.com/feed/update/urn:li:activity:1/", AuthorProfileUrl: candidate)]);
+        Assert.That(await people.ChangeAsync(candidate, PersonReviewAction.Follow, default), Is.EqualTo(PersonReviewResult.WatchlistFull));
+        await people.ChangeAsync(urls[0], PersonReviewAction.Unfollow, default);
+        Assert.That(await people.ChangeAsync(candidate, PersonReviewAction.Follow, default), Is.EqualTo(PersonReviewResult.Changed));
+        var updated = await settings.ReadAsync();
+        Assert.That(updated.Watchlist, Is.EquivalentTo(urls.Skip(1).Append(candidate)));
+        Assert.That(updated.ApifyLimitCents, Is.EqualTo(17));
+        Assert.That(await settings.TrySaveAsync(original with { ApifyLimitCents = 4 }, urls), Is.True);
+        Assert.That(await settings.TrySaveAsync(original with { Watchlist = [] }, urls), Is.False);
+        var afterStaleEdit = await settings.ReadAsync();
+        Assert.That(afterStaleEdit.Watchlist, Is.EqualTo(updated.Watchlist));
+        Assert.That(afterStaleEdit.ApifyLimitCents, Is.EqualTo(4));
     }
 
     [Test]
@@ -93,7 +190,7 @@ public sealed class PostgresTests
         Assert.That(await queue.NextPostImportAsync(settings, default), Is.EqualTo(clock.Now.AddHours(6)));
         var store = new PostgresPostReviewStore(database, clock);
         Assert.That((await store.ListTodayAsync(5, default)).IsPreview, Is.False);
-        Assert.That((await store.ListPeopleAsync(3, null, default)).IsPreview, Is.False);
+        Assert.That((await new PostgresPersonReviewStore(database, clock).ListPeopleAsync(3, null, default)).IsPreview, Is.False);
     }
 
     private sealed class Clock : TimeProvider

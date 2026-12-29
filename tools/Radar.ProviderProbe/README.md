@@ -1,6 +1,6 @@
 # LinkedIn Radar provider probe
 
-The .NET 10 console probe implements the first part of [milestone 0](../../LinkedIn-Radar-Implementation-Plan.md#2-first-milestone--prove-access-before-building-around-a-provider). It measures whether indexed search returns direct post and profile links for the plan's six scenarios. Fixture results are synthetic. Live output is for local review, and the probe writes results to the terminal without saving them or sending them to a model.
+The .NET 10 console probe supports [provider selection](../../LinkedIn-Radar-Implementation-Plan.md#2-provider-selection-and-remaining-checks). It measures whether indexed search returns direct post and profile links for the plan's six scenarios. Fixture results are synthetic. Live output is for local review, and the probe writes results to the terminal without saving them or sending them to a model.
 
 ## Run it
 

@@ -2,20 +2,32 @@
 
 Build a single-user web app that finds useful LinkedIn discussions, people and writing opportunities while the browser is closed. The daily review should take less than ten minutes. Opening LinkedIn is optional until the user wants to read the original, comment, connect or publish.
 
+**Next up — [Today refresh status](#82-remaining-priorities).** Show when the digest last refreshed and distinguish stale or failed imports from an empty review. Start the [14-day pilot](#9-verification-and-rollout) alongside this work.
+
+**Implemented as of 2026-12-28**
+
+- Owner login, sample preview, PostgreSQL migrations and Docker Compose services for the web app, worker and database.
+- Manual and scheduled HarvestAPI post and commenter imports, optional cached OpenAI summaries, per-import limits, run history and retries.
+- A rolling Today view with up to five ranked posts and three people. Saved and dismissed posts have paginated history and undo. People combines author and commenter evidence by profile URL.
+- [People management](#81-people-management) with persistent follow, mute and contact decisions, undo and status filters. Reviewed profiles leave Today’s people suggestions.
+- Settings for topics, exclusions, time zone, scheduling and limits. The watchlist boosts posts already found by topic search. Roles, regions and experience notes are stored for future use. Direct people search and writing ideas appear only in the preview.
+
 ## 1. Architecture and scope
 
-Use .NET 10, ASP.NET Core Razor Pages, EF Core and PostgreSQL. Deploy one always-on app container and one database with Docker Compose. Use server-rendered HTML, responsive CSS and small JavaScript enhancements for inline actions. This keeps login, forms, background jobs and deployment in one project. A separate SPA, message broker and vector database can wait until there is a measured need.
+Use .NET 10, ASP.NET Core Razor Pages, EF Core and PostgreSQL. Compose runs the web app and worker as separate services from the same image. A migration service runs before startup. Use server-rendered HTML, responsive CSS and small JavaScript enhancements for inline actions. A separate SPA, message broker and vector database can wait until there is a measured need.
 
 - **Radar.Web** hosts pages, authentication, configuration and a BackgroundService. Organize pages by feature. Keep page handlers thin.
 - **Radar.Core** owns discovery contracts, ranking rules, feedback and digest composition. Pass TimeProvider into time-dependent logic.
 - **Radar.Infrastructure** implements EF mappings, migrations, typed HTTP clients, model calls and job storage.
-- **Radar.Tests** covers rules, provider contracts, PostgreSQL integration and browser flows. Use synthetic fixtures in CI.
+- **Radar.Tests** covers rules, provider contracts and PostgreSQL integration. Add browser coverage during rollout. Use synthetic fixtures in CI.
 
 The owner controls interests and schedules through the UI. Credentials and API keys come from the deployment environment. All LinkedIn interactions remain manual. No LinkedIn password, session cookies, unattended browser, auto-likes, invitations or publishing.
 
-## 2. First milestone — prove access before building around a provider
+## 2. Provider selection and remaining checks
 
-Time-box the initial investigation to 1–2 developer days. Build a small .NET console probe that outputs a comparison table. Run it against a web search API for indexed public results and, where available, an authorized data provider with explicit permissions for the intended use. Treat vendor claims as hypotheses. The scenarios below define the initial comparison. The first live digest follows the topic priorities under First visit.
+The [provider probe](tools/Radar.ProviderProbe/README.md) led to selecting HarvestAPI via Apify for topic posts, author profiles and comments. The live comment check returned 40 comments across ten threads with matching parent IDs, profile URLs and permalinks. Manual link and usefulness checks remain open. Two watchlist reads returned the same posts, so a later poll must demonstrate detection of new material. Direct profile search still needs a validated provider.
+
+Use these scenarios when evaluating a new capability or provider.
 
 | Discovery path | Probe | Evidence required |
 |---|---|---|
@@ -27,11 +39,11 @@ Time-box the initial investigation to 1–2 developer days. Build a small .NET c
 
 For each provider record authorization, allowed storage duration, rights to display and process text with AI, pagination, freshness, rate limits, price per useful result and missing fields. Measure the share of known examples recovered. Verify links manually on a sample. Never infer a profile URL from someone's name.
 
-**Decision rule.** Choose the least expensive permitted combination that returns useful evidence. Start with a target of 7 relevant results among the top 10 reviewed for each supported path. Record coverage separately from relevance. A provider returning one perfect result from ten known examples has poor coverage. If a path lacks access, show it as unavailable and continue with supported paths. Comment discovery stays an outstanding requirement until proven live. Do not describe a search snippet as a complete post.
+**Decision rule.** Choose the least expensive permitted combination that returns useful evidence. Start with a target of 7 relevant results among the top 10 reviewed for each supported path. Record coverage separately from relevance. A provider returning one perfect result from ten known examples has poor coverage. If a path lacks access, show it as unavailable and continue with supported paths. Do not describe a search snippet as a complete post.
 
 Review [LinkedIn's automation rules](https://www.linkedin.com/help/linkedin/answer/a1341387) and the [LinkedIn developer AI policy](https://learn.microsoft.com/en-us/linkedin/marketing/developer-ai-policy) for applicable API use. Public visibility alone does not establish rights to store or send content to a model.
 
-## 3. Web UI
+## 3. Target web UI
 
 Design for desktop and mobile. Make Today the default page. Avoid infinite scrolling and unnecessary detail pages.
 
@@ -40,7 +52,7 @@ Design for desktop and mobile. Make Today the default page. Avoid infinite scrol
 | /login | Enter the configured login and password. See a generic error for failed attempts. |
 | /today | Review up to 5 posts, 3 people and 1 idea. See last successful refresh, partial failures and a clear end to the review. |
 | /posts | Search and filter by topic, date, source, saved state and author. Open the original, save, dismiss, mute author or mark useful. |
-| /people | Filter by author, commenter or direct search. See evidence, open profile, follow in Radar, mute or mark contacted. |
+| /people | Filter by discovery path and review status. See evidence, open a profile, follow in Radar, mute, mark contacted or undo a decision. |
 | /ideas | Review angles, evidence and personal experience. Edit an outline, copy a draft, archive or mark published. |
 | /settings | Edit topics, excluded phrases, roles, regions, watchlist, experience notes, timezone, schedule and spending limits. Show provider capabilities without exposing keys. |
 | /runs | Inspect run counts, failures, cost, last success and next run. Trigger a refresh or retry a failed step. |
@@ -59,9 +71,9 @@ Use ASP.NET Core cookie authentication without an Identity user database. No reg
 |---|---|
 | AUTH__LOGIN | Required owner login |
 | AUTH__PASSWORD | Required long, randomly generated owner password |
-| CONNECTIONSTRINGS__RADAR | Required PostgreSQL connection string |
-| SEARCH__APIKEY | Search provider credential when enabled |
-| DATA__APIKEY | Optional second provider credential |
+| CONNECTIONSTRINGS__RADAR | PostgreSQL connection string for persistent storage and imports |
+| APIFY_API_KEY | HarvestAPI imports in the worker and CLI |
+| SEARCH__APIKEY | Brave Search provider probe only |
 | AI__APIKEY and AI__MODEL | Required only for model-assisted features |
 
 1. Read login and password from the process environment at startup. For local runs, use the ignored `.env` file for variables absent from the process environment. Fail closed if either credential is absent or blank. Never ship default credentials. Keep real values out of source control, Docker images, logs, diagnostics, the browser and application tables. Commit only empty placeholders.
@@ -81,6 +93,7 @@ Define separate capabilities for SearchPosts, SearchPeople, ListComments and Lis
 | Searches, Watchlist | Query, filters, enabled, cadence, provider, cursor, next due time |
 | Posts | Canonical URL unique, author ID nullable, permitted excerpt, published time nullable, discovered time, content hash |
 | People, Aliases | Profile URL or stable external ID, name, headline, last seen. Unique provider/ID pairs. Never merge by name alone. |
+| Person reviews | One row per canonical profile URL. Store mute and contact decisions with UTC timestamps. Use the existing watchlist for following. |
 | Evidence | Person, path, post or query, comment ID or fingerprint, matched topic and source URL |
 | Analyses | Entity, input hash, model, prompt version, summary, reasons, score components, token use. Unique cache key across inputs and settings. |
 | ExperienceNotes, Ideas | Owner-approved facts, topic, source references, angle, editable draft, status, timestamps |
@@ -99,7 +112,7 @@ Use the existing worker and PostgreSQL queue. Automatic imports are optional. St
 4. Show a rolling selection of pending posts from the last week. Keep older saved and dismissed posts accessible through paginated review history.
 5. Allow one active import. Fail queued work after 15 minutes and interrupted runs after the five-minute lease. Support manual retries from Runs.
 
-Separate watchlist collection, direct profile searches and weekly writing ideas can wait until the daily review is useful.
+Extend the same queue and Runs page for watchlist collection, direct profile searches and weekly ideas in the order below. Keep each new job independently configurable. A failed optional job must leave the existing digest available.
 
 ## 7. Ranking and AI
 
@@ -111,26 +124,47 @@ Example idea — pair a discussion about duplicate message delivery with the own
 
 ## 8. Delivery sequence
 
-Estimates assume one experienced .NET developer working full-time. Provider approvals and observation periods are separate.
+### 8.1 People management
 
-| Milestone | Effort | Acceptance test |
+**Implemented.** The following behaviors are covered by PostgreSQL tests and signed-in form checks.
+
+1. Add a PostgreSQL migration and review store keyed by the canonical URL from `LinkedInLinks.GetProfileUrl`. Keep decisions independent of the seven-day evidence window. Reimporting a profile must preserve them.
+2. Add **Follow in Radar**, **Mute**, **Mark contacted** and undo actions to the shared person card on `/today` and `/people`. Only offer actions for verified profile URLs. All actions are local to Radar.
+3. Use the existing Settings watchlist as the single source for Following. Changes from either page must be visible in the other and affect post ranking. Keep contact status independent so marking a followed person contacted preserves the follow.
+4. Exclude followed, muted and contacted profiles before selecting Today's top three people. Fill open slots with the next eligible profiles. Undo makes a profile eligible again when it has current evidence and no other active decision.
+5. Add **Following**, **Muted** and **Contacted** views on `/people` alongside the discovery filters. Keep reviewed profiles accessible for undo even after their evidence ages out.
+
+**Acceptance test.** Import one person as both author and commenter, plus a different person with the same name. Verify one card with both reasons for the first profile and a separate card for the second. Exercise each action, refresh, reimport and advance the clock past seven days. Verify the decisions persist, Today ranks only eligible profiles, and undo and Settings edits agree. Cover these cases with PostgreSQL integration tests.
+
+### 8.2 Remaining priorities
+
+| Order | Deliverable | Acceptance test |
 |---|---|---|
-| 0. Provider probe | 1–2 days | Produce a capability, cost and permission matrix. Identify gaps by discovery path. |
-| 1. Secure web skeleton | 1–2 days | Compose starts, migrations apply, login works and anonymous access is denied. Review synthetic cards on mobile and desktop. |
-| 2. First working digest | 2–3 days | One live permitted search runs with the browser closed. Today shows ranked posts with links. Save and dismiss persist across refreshes. |
-| 3. People discovery | 2–4 days | Exercise all three paths with fixtures and each available path live. One person found twice has one card with both reasons. |
-| 4. AI and personalization | 2–3 days | Summaries reference real evidence, ideas use approved notes, feedback changes ranking and budget exhaustion falls back cleanly. |
-| 5. Deployment and reliability | 1–2 days | HTTPS, backup restore, restart recovery, stale-data warning, throttling and provider outage tests pass. |
-
-**Total estimate — 9–16 developer days.** First useful digest in 4–7 days if access is available. Reassess after the provider probe.
+| 2 | Today refresh status | Show the last successful refresh in local time and link to Runs. Distinguish an empty successful import, all items reviewed, a missed scheduled refresh, a partial result and a failure. Keep existing results visible when a refresh fails. |
+| 3 | Watchlist collection | Verify a later poll detects a genuinely new post. Schedule collection for followed profiles. A post found through both topic and watchlist searches appears once and retains its review state. Repeating the run creates no duplicates. |
+| 4 | Personalization and post search | Add Mark useful and Mute author to post cards. Reuse the person mute decision. Verify feedback changes ranking, undo restores eligibility and saved history stays accessible. Support search and filters by topic, date, source, state and author. |
+| 5 | Direct people discovery | Validate a permitted provider against the role queries in section 2. Use saved roles and optional regions for scheduled searches. Merge all three discovery paths into one profile with distinct evidence and preserve prior decisions. Show unavailable status when access is missing. |
+| 6 | Weekly writing ideas | Generate an angle from linked discussions and owner-approved experience notes. Show one idea on Today and support editing, copying, archiving and marking published on `/ideas`. Verify unsupported personal claims are excluded and publishing remains manual. |
+| 7 | Production readiness | Enforce cumulative spending limits across scheduled runs, manual imports and retries. Verify exhausted budgets preserve existing results and stop further paid work. Pass the browser, recovery, outage and backup checks in section 9. |
 
 ## 9. Verification and rollout
+
+Start a 14-day pilot with the current digest. Confirm the provider permissions in section 2 for the live data and model use involved. Record daily totals manually until feedback controls are available. Use the results to guide ranking changes and identify gaps in coverage.
+
+| Daily measure | Initial target |
+|---|---|
+| Review time | Under 10 minutes |
+| Useful discussions | At least 3 of 5 |
+| Useful people | At least 1 of 3 |
+
+Record the number actually shown on days with fewer candidates. Track duplicates, missed runs, broken links and cost per useful recommendation. Avoid filling quotas with low-quality results.
+
+**Verification checklist**
 
 - Run integration tests against real PostgreSQL for overlapping imports, job leases, cursor rollback and repeated runs. Simulate clock changes with TimeProvider.
 - Run browser tests for invalid login, logout, expired sessions, credential rotation, missing antiforgery tokens, unauthorized endpoints, narrow screens and keyboard review.
 - Test malformed AI output, malicious instructions inside a post, missing URLs, identical names, deleted sources, empty results, rate limits and a complete provider outage.
 - Deploy behind an HTTPS reverse proxy. Keep PostgreSQL private. Apply migrations as a release step. Back up the database daily and test restoring it. Log run IDs, counts, latency and costs without credentials or raw personal content.
-- Pilot for 14 days. Track review time, useful posts and people per digest, duplicates, missed runs, broken links and cost per useful recommendation. Initial targets are under ten minutes per review, at least three useful posts out of five and one useful person out of three on days with sufficient material. Avoid filling quotas with low-quality results.
 
 ## 10. Search visibility follow-up
 

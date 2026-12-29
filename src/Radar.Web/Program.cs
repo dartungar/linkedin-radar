@@ -58,6 +58,7 @@ if (!string.IsNullOrWhiteSpace(connectionString))
 {
     builder.Services.AddDbContext<RadarDbContext>(options => options.UseNpgsql(connectionString));
     builder.Services.AddScoped<IPostReviewStore, PostgresPostReviewStore>();
+    builder.Services.AddScoped<IPersonReviewStore, PostgresPersonReviewStore>();
     builder.Services.AddScoped<IRadarSettingsStore, PostgresRadarSettingsStore>();
     builder.Services.AddScoped<PostgresRunStore>();
 }

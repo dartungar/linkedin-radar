@@ -7,8 +7,14 @@ public sealed class RadarDbContext(DbContextOptions<RadarDbContext> options) : D
 {
     internal DbSet<StoredPost> Posts => Set<StoredPost>();
     internal DbSet<StoredCommenter> Commenters => Set<StoredCommenter>();
+    internal DbSet<StoredPersonReview> PersonReviews => Set<StoredPersonReview>();
     internal DbSet<StoredRadarSettings> Settings => Set<StoredRadarSettings>();
     internal DbSet<RadarRun> Runs => Set<RadarRun>();
+
+    internal async Task<bool> IsPreviewAsync(CancellationToken ct) =>
+        !await Runs.AnyAsync(run => run.Kind == RadarRunKind.Posts &&
+            (run.State == RadarRunState.Succeeded || run.State == RadarRunState.Partial), ct)
+        && !await Posts.AnyAsync(post => post.OriginalUrl != null, ct);
 
     internal IQueryable<StoredPost> RecentDiscussions(DateTimeOffset now) => Posts.Where(post =>
         post.OriginalUrl != null && post.PublishedAt >= now.AddDays(-7)
@@ -44,6 +50,11 @@ public sealed class RadarDbContext(DbContextOptions<RadarDbContext> options) : D
         commenters.HasOne(commenter => commenter.Post).WithMany().HasForeignKey(commenter => commenter.PostId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        var reviews = modelBuilder.Entity<StoredPersonReview>();
+        reviews.ToTable("person_reviews");
+        reviews.HasKey(review => review.ProfileUrl);
+        reviews.Property(review => review.ProfileUrl).HasMaxLength(500);
+
         var settings = modelBuilder.Entity<StoredRadarSettings>();
         settings.ToTable("radar_settings", table => table.HasCheckConstraint("single_radar_settings", "\"Id\" = 1"));
         settings.HasKey(row => row.Id);
@@ -64,6 +75,13 @@ public sealed class RadarDbContext(DbContextOptions<RadarDbContext> options) : D
         runs.HasIndex(run => run.RequestedAt);
         runs.HasIndex(run => new { run.Kind, run.FinishedAt });
     }
+}
+
+internal sealed class StoredPersonReview
+{
+    public required string ProfileUrl { get; init; }
+    public DateTimeOffset? MutedAt { get; set; }
+    public DateTimeOffset? ContactedAt { get; set; }
 }
 
 internal sealed class StoredRadarSettings

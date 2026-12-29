@@ -4,6 +4,7 @@
     ViewData["Title"] = "Today";
     var date = Model.DisplayDate;
     var digest = Model.Digest;
+    var people = new PeopleList(digest.People, FromToday: true);
 }
 
 <header class="today-header">
@@ -52,13 +53,14 @@
     <div class="digest-aside">
         <section id="people" aria-labelledby="people-heading">
             <h2 id="people-heading">People to review</h2>
+            <partial name="_PersonReviewNotice" model="people" />
             @if (digest.People.Count == 0)
             {
-                <p class="empty">No profiles are available from the current discussions.</p>
+                <p class="empty">No new people to review from current discussions.</p>
             }
             else
             {
-                <partial name="_PeopleList" model="digest.People" />
+                <partial name="_PeopleList" model="people" />
             }
             <p class="relevance"><a asp-page="/People">Browse people</a></p>
         </section>

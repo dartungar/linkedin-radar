@@ -95,8 +95,12 @@
                 <p id="region-hint" class="field-hint">One region per line. Leave blank for any location.</p>
 
                 <label asp-for="Input.Watchlist">Watchlist</label>
+                @foreach (var profile in Model.Input.OriginalWatchlist)
+                {
+                    <input type="hidden" name="Input.OriginalWatchlist" value="@profile" />
+                }
                 <textarea asp-for="Input.Watchlist" rows="3" aria-describedby="watchlist-hint"></textarea>
-                <p id="watchlist-hint" class="field-hint">One LinkedIn profile URL per line.</p>
+                <p id="watchlist-hint" class="field-hint">Shared with Following in People. Enter up to @Radar.Core.RadarSettings.MaximumWatchlistSize LinkedIn profile URLs, one per line.</p>
 
                 <label asp-for="Input.ExperienceNotes">Experience notes</label>
                 <textarea asp-for="Input.ExperienceNotes" rows="4" aria-describedby="notes-hint"></textarea>

@@ -1,6 +1,6 @@
 # LinkedIn Radar
 
-LinkedIn Radar shows a rolling review of discussions and people. A preview with sample posts, people and a writing idea is available before the first live import. PostgreSQL stores post reviews in the Compose setup.
+LinkedIn Radar shows a rolling review of discussions and people. A preview with sample posts, people and a writing idea is available before the first live import. PostgreSQL stores post and profile reviews in the Compose setup.
 
 ## Run the local preview
 
@@ -49,6 +49,14 @@ The first successful post import turns off sample data, even if the search was e
 ### Discover people
 
 People to review shows up to three distinct people from current discussions. Open **Browse people** to filter authors and commenters. Radar merges entries by LinkedIn profile URL and shows the evidence for each discovery path.
+
+On Today or People, choose **Follow in Radar**, **Mute** or **Mark contacted**. Each action removes that profile from Today’s people suggestions and makes room for another candidate. Use **Undo** immediately or open **Browse people** and select **Following**, **Muted** or **Contacted** to change a decision later, even after the discussion leaves the weekly view.
+
+- **Follow in Radar** uses the same 25-profile watchlist as Settings. It gives existing posts by that author priority in Today.
+- **Mute** hides a person from suggestions. Their posts remain eligible for review.
+- **Mark contacted** records that you reached out. It preserves any existing follow.
+
+These actions stay in Radar. A profile becomes eligible for Today again when you clear all active decisions and there is recent evidence. You can combine a status with the Authors or Commenters filter.
 
 Author profiles come with the post import. To look for commenters, run this after importing posts.
 

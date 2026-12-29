@@ -50,7 +50,7 @@ public sealed class SettingsModel(IConfiguration configuration, IRadarSettingsSt
         var exclusions = ReadLines(Input.ExcludedPhrases, nameof(Input.ExcludedPhrases), 30, 100);
         var roles = ReadLines(Input.Roles, nameof(Input.Roles), 15, 100);
         var regions = ReadLines(Input.Regions, nameof(Input.Regions), 15, 100);
-        var profiles = ReadLines(Input.Watchlist, nameof(Input.Watchlist), 25, 500)
+        var profiles = ReadLines(Input.Watchlist, nameof(Input.Watchlist), RadarSettings.MaximumWatchlistSize, 500)
             .Select(LinkedInLinks.GetProfileUrl).ToArray();
         if (profiles.Any(profile => profile is null))
         {
@@ -91,7 +91,11 @@ public sealed class SettingsModel(IConfiguration configuration, IRadarSettingsSt
             ApifyLimitCents = Input.ApifyLimitCents!.Value,
             NewSummariesPerImport = Input.NewSummariesPerImport!.Value,
         };
-        await store.SaveAsync(settings, cancellationToken);
+        if (!await store.TrySaveAsync(settings, Input.OriginalWatchlist, cancellationToken))
+        {
+            ModelState.AddModelError("Input.Watchlist", "Your watchlist changed in another tab. Reload Settings before editing it again.");
+            return Page();
+        }
         TempData["SettingsSaved"] = true;
         return RedirectToPage();
     }
@@ -118,6 +122,7 @@ public sealed class SettingsModel(IConfiguration configuration, IRadarSettingsSt
         [StringLength(1_550)] public string? Roles { get; set; }
         [StringLength(1_550)] public string? Regions { get; set; }
         [StringLength(12_550)] public string? Watchlist { get; set; }
+        public string[] OriginalWatchlist { get; set; } = [];
         [StringLength(6_000)] public string? ExperienceNotes { get; set; }
         [Required, StringLength(100)] public string? TimeZoneId { get; set; }
         public bool AutomaticImports { get; set; }
@@ -136,6 +141,7 @@ public sealed class SettingsModel(IConfiguration configuration, IRadarSettingsSt
             Roles = string.Join('\n', settings.Roles),
             Regions = string.Join('\n', settings.Regions),
             Watchlist = string.Join('\n', settings.Watchlist),
+            OriginalWatchlist = settings.Watchlist,
             ExperienceNotes = settings.ExperienceNotes,
             TimeZoneId = settings.TimeZoneId,
             AutomaticImports = settings.AutomaticImports,

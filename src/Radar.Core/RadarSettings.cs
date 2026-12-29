@@ -6,6 +6,7 @@ public sealed record RadarSettings
 {
     public const string DefaultTimeZone = "Asia/Tbilisi";
     public const int DefaultApifyLimitCents = 10;
+    public const int MaximumWatchlistSize = 25;
     public const int MaximumNewSummaries = 5;
 
     public string[] Topics { get; init; } = BackendTopics.Presets.Where(topic => topic.EnabledByDefault)
@@ -33,5 +34,5 @@ public interface IRadarSettingsStore
 {
     Task<RadarSettings> ReadAsync(CancellationToken cancellationToken = default);
 
-    Task SaveAsync(RadarSettings settings, CancellationToken cancellationToken = default);
+    Task<bool> TrySaveAsync(RadarSettings settings, string[] originalWatchlist, CancellationToken cancellationToken = default);
 }
