@@ -34,7 +34,7 @@ public sealed class HarvestCommentSearch(HttpClient client, TimeProvider clock, 
             maxItems = CommentsPerDiscussion,
             postedLimit = "week",
             scrapeReplies = false,
-            profileScraperMode = "short",
+            profileScraperMode = settings.ExcludedProfileLocations.Length == 0 ? "short" : "main",
         };
         var rows = await new ApifyActor(client).ReadDatasetAsync<HarvestComment>("harvestapi~linkedin-post-comments", input,
             token, settings.GetApifyLimitUsd(), limit, "type,id,postId,linkedinUrl,commentary,createdAt,actor", report, cancellationToken);
@@ -78,7 +78,8 @@ public sealed class HarvestCommentSearch(HttpClient client, TimeProvider clock, 
         }
 
         return new HarvestCommentMatch(discussion.Id, id, profileUrl, name, HarvestText.DisplayText(item.Actor?.Position, 180),
-            topic, createdAt.ToUniversalTime(), GetCommentUrl(item.LinkedInUrl, identity, id));
+            topic, createdAt.ToUniversalTime(), GetCommentUrl(item.LinkedInUrl, identity, id),
+            HarvestText.CountryCode(item.Actor!.Location));
     }
 
     private static string Number(string identity) => identity[(identity.IndexOf(':') + 1)..];
@@ -101,7 +102,7 @@ public sealed class HarvestCommentSearch(HttpClient client, TimeProvider clock, 
     private sealed record HarvestComment(string? Type, string? Id, string? PostId, string? LinkedInUrl,
         string? Commentary, string? CreatedAt, HarvestActor? Actor);
 
-    private sealed record HarvestActor(string? Name, string? LinkedInUrl, string? Position);
+    private sealed record HarvestActor(string? Name, string? LinkedInUrl, string? Position, System.Text.Json.JsonElement Location);
 }
 
 public sealed record HarvestDiscussion(string Id, string Url);
@@ -109,4 +110,4 @@ public sealed record HarvestDiscussion(string Id, string Url);
 public sealed record HarvestCommentBatch(int Received, IReadOnlyList<HarvestCommentMatch> Matches);
 
 public sealed record HarvestCommentMatch(string PostId, string CommentId, string ProfileUrl, string Name,
-    string Headline, string Topic, DateTimeOffset CreatedAt, string? CommentUrl);
+    string Headline, string Topic, DateTimeOffset CreatedAt, string? CommentUrl, string? CountryCode = null);

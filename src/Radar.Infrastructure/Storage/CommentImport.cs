@@ -7,8 +7,8 @@ namespace Radar.Infrastructure.Storage;
 public static class CommentImport
 {
     public static async Task<IReadOnlyList<HarvestDiscussion>> ReadDiscussionsAsync(
-        RadarDbContext database, DateTimeOffset now, CancellationToken cancellationToken = default) =>
-        await database.RecentDiscussions(now)
+        RadarDbContext database, DateTimeOffset now, string[] excludedCountries, CancellationToken cancellationToken = default) =>
+        await database.RecentDiscussions(now, excludedCountries)
             .OrderByDescending(post => post.CommentCount ?? 0)
             .ThenBy(post => post.Topic == BackendTopics.Frontend)
             .ThenByDescending(post => post.SummaryCacheKey != null)
@@ -45,6 +45,8 @@ public static class CommentImport
                 """, cancellationToken);
         }
 
+        var countries = ProfileCountryImport.Collect(comments.Select(comment => ((string?)comment.ProfileUrl, comment.CountryCode)));
+        await ProfileCountryImport.SaveAsync(database, countries, cancellationToken);
         if (transaction is not null)
         {
             await transaction.CommitAsync(cancellationToken);

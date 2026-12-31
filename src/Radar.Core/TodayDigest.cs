@@ -25,7 +25,8 @@ public sealed record DigestPost(
     string? AuthorProfileUrl = null,
     string? AuthorHeadline = null,
     int? CommentCount = null,
-    string? SourceHash = null);
+    string? SourceHash = null,
+    string? AuthorCountryCode = null);
 
 public sealed record CachedPostSummary(string CacheKey, string Text, string? SourceHash = null);
 

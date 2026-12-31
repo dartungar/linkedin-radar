@@ -8,6 +8,7 @@ public sealed class RadarDbContext(DbContextOptions<RadarDbContext> options) : D
     internal DbSet<StoredPost> Posts => Set<StoredPost>();
     internal DbSet<StoredCommenter> Commenters => Set<StoredCommenter>();
     internal DbSet<StoredPersonReview> PersonReviews => Set<StoredPersonReview>();
+    internal DbSet<StoredProfileCountry> ProfileCountries => Set<StoredProfileCountry>();
     internal DbSet<StoredRadarSettings> Settings => Set<StoredRadarSettings>();
     internal DbSet<RadarRun> Runs => Set<RadarRun>();
 
@@ -16,9 +17,17 @@ public sealed class RadarDbContext(DbContextOptions<RadarDbContext> options) : D
             (run.State == RadarRunState.Succeeded || run.State == RadarRunState.Partial), ct)
         && !await Posts.AnyAsync(post => post.OriginalUrl != null, ct);
 
-    internal IQueryable<StoredPost> RecentDiscussions(DateTimeOffset now) => Posts.Where(post =>
-        post.OriginalUrl != null && post.PublishedAt >= now.AddDays(-7)
-        && post.ReviewState != PostReviewState.Dismissed);
+    internal IQueryable<string> ExcludedProfiles(string[] countries) => ProfileCountries
+        .Where(profile => countries.Contains(profile.CountryCode)).Select(profile => profile.ProfileUrl);
+
+    internal IQueryable<StoredPost> RecentDiscussions(DateTimeOffset now, string[] countries)
+    {
+        var posts = Posts.Where(post => post.OriginalUrl != null && post.PublishedAt >= now.AddDays(-7)
+            && post.ReviewState != PostReviewState.Dismissed);
+        var excluded = ExcludedProfiles(countries);
+        return countries.Length == 0 ? posts : posts.Where(post => post.AuthorProfileUrl == null
+            || !excluded.Contains(post.AuthorProfileUrl.ToLower()));
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -55,6 +64,12 @@ public sealed class RadarDbContext(DbContextOptions<RadarDbContext> options) : D
         reviews.HasKey(review => review.ProfileUrl);
         reviews.Property(review => review.ProfileUrl).HasMaxLength(500);
 
+        var countries = modelBuilder.Entity<StoredProfileCountry>();
+        countries.ToTable("profile_countries");
+        countries.HasKey(profile => profile.ProfileUrl);
+        countries.Property(profile => profile.ProfileUrl).HasMaxLength(500);
+        countries.Property(profile => profile.CountryCode).HasMaxLength(2);
+
         var settings = modelBuilder.Entity<StoredRadarSettings>();
         settings.ToTable("radar_settings", table => table.HasCheckConstraint("single_radar_settings", "\"Id\" = 1"));
         settings.HasKey(row => row.Id);
@@ -75,6 +90,12 @@ public sealed class RadarDbContext(DbContextOptions<RadarDbContext> options) : D
         runs.HasIndex(run => run.RequestedAt);
         runs.HasIndex(run => new { run.Kind, run.FinishedAt });
     }
+}
+
+internal sealed class StoredProfileCountry
+{
+    public required string ProfileUrl { get; init; }
+    public required string CountryCode { get; init; }
 }
 
 internal sealed class StoredPersonReview

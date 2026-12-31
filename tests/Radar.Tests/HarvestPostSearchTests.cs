@@ -33,6 +33,7 @@ public sealed class HarvestPostSearchTests
                 Assert.That(input.GetProperty("searchQueries").GetArrayLength(), Is.EqualTo(6));
                 Assert.That(input.GetProperty("scrapeComments").GetBoolean(), Is.False);
                 Assert.That(input.GetProperty("scrapeReactions").GetBoolean(), Is.False);
+                Assert.That(input.GetProperty("profileScraperMode").GetString(), Is.EqualTo("short"));
             });
 
             var results = new[]
@@ -77,6 +78,43 @@ public sealed class HarvestPostSearchTests
             Assert.That(batch.Candidates[1].Post.AuthorHeadline, Is.Null);
             Assert.That(batch.Candidates[1].Post.CommentCount, Is.Null);
         });
+    }
+
+    [Test]
+    public async Task LocationFilterRequestsProfilesAndReadsOnlyPersonalLocationCodes()
+    {
+        var handler = new StubHandler(async (request, ct) =>
+        {
+            using var payload = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+            Assert.That(payload.RootElement.GetProperty("profileScraperMode").GetString(), Is.EqualTo("main"));
+            Assert.That(request.RequestUri!.Query, Does.Contain("maxTotalChargeUsd=0.10"));
+            object Post(int id, string path, object? location) => new
+            {
+                linkedinUrl = $"https://www.linkedin.com/feed/update/urn:li:activity:{id}/",
+                content = "PostgreSQL in India",
+                postedAt = new { date = Now },
+                author = new { name = "Sample", linkedinUrl = $"https://in.linkedin.com/{path}/person-{id}/",
+                    info = "Pakistan", location, primaryLocale = new { country = "IN" } }
+            };
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new[]
+                {
+                    Post(1, "in", new { countryCode = "in" }),
+                    Post(2, "in", new { countryCode = "DE" }),
+                    Post(3, "in", null),
+                    Post(4, "in", "India"),
+                    Post(5, "in", new { countryCode = "XX" }),
+                    Post(6, "company", new { countryCode = "PK" }),
+                    Post(7, "in", new { parsed = new { countryCode = "PK" } })
+                })
+            };
+        });
+        using var client = new HttpClient(handler);
+        var settings = new RadarSettings { ExcludedProfileLocations = ["IN", "PK"] };
+        var batch = await new HarvestPostSearch(client, new FixedClock(), settings).SearchAsync("fixture-token");
+        Assert.That(batch.Candidates.Select(item => item.Post.AuthorCountryCode),
+            Is.EqualTo(new string?[] { "IN", "DE", null, null, null, null, "PK" }));
     }
 
     [Test]

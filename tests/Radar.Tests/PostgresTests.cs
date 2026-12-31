@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using NUnit.Framework;
 using Radar.Core;
+using Radar.Core.Discovery;
 using Radar.Infrastructure.Discovery;
 using Radar.Infrastructure.Storage;
 
@@ -132,6 +133,52 @@ public sealed class PostgresTests
         await people.ChangeAsync(commenter, PersonReviewAction.UndoContacted, default);
         Assert.That((await people.ListPeopleAsync(10, null, default, PersonReviewStatus.Muted)).People, Is.Empty);
         Assert.That((await people.ListPeopleAsync(10, null, default, PersonReviewStatus.Contacted)).People, Is.Empty);
+    }
+
+    [Test]
+    public async Task LocationFiltersApplyAcrossDiscoveryPathsBeforeRankingAndPreserveHistory()
+    {
+        await using var transaction = await database.Database.BeginTransactionAsync();
+        var people = new PostgresPersonReviewStore(database, clock);
+        var digest = new PostgresPostReviewStore(database, clock);
+        var settings = new PostgresRadarSettingsStore(database);
+        var preferences = new RadarSettings { ExcludedProfileLocations = ["IN", "PK", "Africa", "Arab League"] };
+        var codes = ProfileLocations.Expand(preferences.ExcludedProfileLocations);
+        const string author = "https://www.linkedin.com/in/author/";
+        const string commenter = "https://www.linkedin.com/in/commenter/";
+        const string unknown = "https://www.linkedin.com/in/unknown/";
+        var posts = new[] { author, commenter, unknown }.Select((url, i) =>
+            new DigestPost($"p{i}", "PostgreSQL", "Discussion", $"Person {i}", clock.Now.AddMinutes(-i), "", "", "",
+                $"https://www.linkedin.com/feed/update/urn:li:activity:{i}/", AuthorProfileUrl: url,
+                AuthorCountryCode: i == 0 ? "IN" : null)).ToArray();
+        await PostImport.ImportAsync(database, posts);
+        await CommentImport.ImportAsync(database, [
+            new("p2", "10", "https://www.linkedin.com/in/Commenter/", "Person 1", "", "PostgreSQL", clock.Now, null, "NG"),
+            new("p2", "11", "https://www.linkedin.com/in/extra/", "Extra", "", "PostgreSQL", clock.Now, null, "AE"),
+            new("p2", "12", author, "Person 0", "", "PostgreSQL", clock.Now, null)
+        ], clock.Now);
+        Assert.That((await digest.ListTodayAsync(5, default)).Posts, Has.Count.EqualTo(3));
+        Assert.That(await settings.TrySaveAsync(preferences, []), Is.True);
+        var today = await digest.ListTodayAsync(1, default);
+        Assert.That(today.Posts.Single().Id, Is.EqualTo("p2"));
+        Assert.That(today.People.Single().ProfileUrl, Is.EqualTo(unknown));
+        Assert.That((await people.ListPeopleAsync(1, null, default)).People.Single().ProfileUrl, Is.EqualTo(unknown));
+        Assert.That((await people.ListPeopleAsync(5, PersonDiscoveryPath.Commenter, default)).People, Is.Empty);
+        Assert.That((await CommentImport.ReadDiscussionsAsync(database, clock.Now, codes)).Single().Id, Is.EqualTo("p2"));
+        Assert.That(await PostImport.ExcludedByLocationAsync(database, posts, codes, default), Is.EquivalentTo(new[] { "p0", "p1" }));
+
+        await digest.TryChangeAsync("p0", PostReviewState.Pending, PostReviewState.Saved, default);
+        await people.ChangeAsync(author, PersonReviewAction.Follow, default);
+        Assert.That((await digest.ListAsync(PostReviewState.Saved, 5, default)).Single().Id, Is.EqualTo("p0"));
+        Assert.That((await people.ListPeopleAsync(5, null, default, PersonReviewStatus.Following)).People.Single().ProfileUrl,
+            Is.EqualTo(author));
+
+        var moved = posts[1] with { AuthorCountryCode = "DE" };
+        Assert.That(await PostImport.ExcludedByLocationAsync(database, [moved], codes, default), Is.Empty);
+        await PostImport.ImportAsync(database, [moved]);
+        Assert.That((await digest.ListTodayAsync(5, default)).Posts, Has.Count.EqualTo(2));
+        Assert.That(await settings.TrySaveAsync(new RadarSettings(), []), Is.True);
+        Assert.That((await people.ListPeopleAsync(5, null, default)).People, Has.Count.EqualTo(4));
     }
 
     [Test]

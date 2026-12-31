@@ -36,10 +36,29 @@ public static class PostImport
                 """, cancellationToken);
         }
 
+        var countries = ProfileCountryImport.Collect(posts.Select(post => (post.AuthorProfileUrl, post.AuthorCountryCode)));
+        await ProfileCountryImport.SaveAsync(database, countries, cancellationToken);
         if (transaction is not null)
         {
             await transaction.CommitAsync(cancellationToken);
         }
+    }
+
+    public static async Task<HashSet<string>> ExcludedByLocationAsync(
+        RadarDbContext database, DigestPost[] posts, string[] excludedCountries, CancellationToken ct)
+    {
+        if (excludedCountries.Length == 0)
+        {
+            return [];
+        }
+
+        // Summaries run before the import transaction. New profile data takes precedence over stored data.
+        var current = ProfileCountryImport.Collect(posts.Select(post => (post.AuthorProfileUrl, post.AuthorCountryCode)));
+        var urls = posts.Select(post => post.AuthorProfileUrl?.ToLowerInvariant()).OfType<string>().ToArray();
+        var excluded = await database.ExcludedProfiles(excludedCountries).Where(url => urls.Contains(url)).ToHashSetAsync(ct);
+        return posts.Where(post => post.AuthorProfileUrl?.ToLowerInvariant() is { } url
+                && (current.TryGetValue(url, out var code) ? excludedCountries.Contains(code) : excluded.Contains(url)))
+            .Select(post => post.Id).ToHashSet();
     }
 
     public static async Task<IReadOnlyDictionary<string, CachedPostSummary>> ReadSummaryCacheAsync(
