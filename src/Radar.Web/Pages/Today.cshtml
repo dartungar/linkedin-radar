@@ -1,0 +1,80 @@
+@page "/today"
+@model TodayModel
+@{
+    ViewData["Title"] = "Today";
+    var date = Model.DisplayDate;
+    var digest = Model.Digest;
+    var people = new PeopleList(digest.People, FromToday: true);
+}
+
+<header class="today-header">
+    <div>
+        <time class="dateline" datetime="@date.ToString("yyyy-MM-dd")">@date.ToString("dddd, MMMM d")</time>
+        <h1>Today</h1>
+    </div>
+    <div class="header-actions">
+        @if (digest.IsPreview)
+        {
+            <p class="preview-note">Preview with sample data</p>
+        }
+        @if (Model.CanReview)
+        {
+            <a class="quiet-button" asp-page="/Posts" asp-route-state="Saved">Review history</a>
+        }
+    </div>
+</header>
+
+<partial name="_PostReviewNotice" model="true" />
+
+<div class="digest">
+    <section id="posts" aria-labelledby="posts-heading">
+        <h2 id="posts-heading">Discussions</h2>
+        @if (digest.Posts.Count == 0)
+        {
+            <p class="empty">No discussions to review today.</p>
+        }
+        @foreach (var post in digest.Posts.Take(5))
+        {
+            <article class="post-card">
+                <partial name="_DigestPost" model="post" />
+                @if (Model.CanReview)
+                {
+                    <form class="post-actions" method="post" asp-page="/Posts" asp-page-handler="Save">
+                        <input type="hidden" name="postId" value="@post.Id" />
+                        <input type="hidden" name="fromToday" value="true" />
+                        <button class="quiet-button" type="submit">Save</button>
+                        <button class="quiet-button" type="submit" asp-page="/Posts" asp-page-handler="Dismiss">Dismiss</button>
+                    </form>
+                }
+            </article>
+        }
+    </section>
+
+    <div class="digest-aside">
+        <section id="people" aria-labelledby="people-heading">
+            <h2 id="people-heading">People to review</h2>
+            <partial name="_PersonReviewNotice" model="people" />
+            @if (digest.People.Count == 0)
+            {
+                <p class="empty">No new people to review from current discussions.</p>
+            }
+            else
+            {
+                <partial name="_PeopleList" model="people" />
+            }
+            <p class="relevance"><a asp-page="/People">Browse people</a></p>
+        </section>
+
+        @if (digest.Idea is { } idea)
+        {
+            <section id="idea" aria-labelledby="idea-heading">
+                <h2 id="idea-heading">Writing idea</h2>
+                <article class="idea-card">
+                    <h3>@idea.Title</h3>
+                    <p>@idea.Angle</p>
+                </article>
+            </section>
+        }
+    </div>
+</div>
+<p class="review-end">You’ve reached the end of today’s review.</p>

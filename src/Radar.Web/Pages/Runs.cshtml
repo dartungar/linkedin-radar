@@ -1,0 +1,128 @@
+@page "/runs"
+@using Radar.Core
+@model RunsModel
+@{
+    ViewData["Title"] = "Runs";
+}
+
+<header class="today-header">
+    <h1>Runs</h1>
+    <a class="quiet-button" asp-page="/Today">Back to Today</a>
+</header>
+
+@if (TempData["RunNotice"] is string notice)
+{
+    <p class="review-notice" role="status">@notice</p>
+}
+
+@if (!Model.HasStorage)
+{
+    <p class="review-notice">Connect PostgreSQL to queue imports and see run history.</p>
+}
+else
+{
+    <dl class="run-overview">
+        <div>
+            <dt>Last successful discussion import</dt>
+            <dd>@await Model.FormatTimeAsync(Model.LastPostSuccess)</dd>
+        </div>
+        <div>
+            <dt>Last successful commenter import</dt>
+            <dd>@await Model.FormatTimeAsync(Model.LastCommentSuccess)</dd>
+        </div>
+        <div>
+            <dt>Next run</dt>
+            <dd>@(Model.IsBusy ? "Import in progress" : Model.NextImport is not null ? await Model.FormatTimeAsync(Model.NextImport) : "On demand")</dd>
+        </div>
+    </dl>
+
+    @if (Model.IsBusy)
+    {
+        <p class="run-actions"><a class="quiet-button" asp-page="/Runs">Check status</a></p>
+    }
+    else if (!Model.HasApify)
+    {
+        <p class="review-notice">Configure the Apify key to run imports. <a asp-page="/Settings">Provider settings</a></p>
+    }
+    else if (Model.ApifyCapCents == 0)
+    {
+        <p class="review-notice">Apify imports are paused. <a asp-page="/Settings">Edit import limits</a></p>
+    }
+    else
+    {
+        <form method="post" asp-page-handler="Refresh" class="run-actions">
+            <input type="hidden" name="requestId" value="@Model.RequestId" />
+            <button class="primary-button" type="submit" name="kind" value="Posts">Refresh discussions</button>
+            <button class="quiet-button" type="submit" name="kind" value="Comments">Find commenters</button>
+            <span class="field-hint">Apify cap @RunsModel.Dollars(Model.ApifyCapCents / 100m) per run</span>
+        </form>
+    }
+
+    <section aria-labelledby="run-history-heading">
+        <h2 id="run-history-heading">Recent runs</h2>
+        @if (Model.History.Count == 0)
+        {
+            <p class="empty">New imports appear here after you queue a refresh.</p>
+        }
+        @foreach (var run in Model.History)
+        {
+            var state = run.State == RadarRunState.Partial ? "Partial success" : run.State.ToString();
+            <article class="post-card run-card">
+                <div class="run-heading">
+                    <h3>@(run.Kind == RadarRunKind.Posts ? "Discussions" : "Commenters")</h3>
+                    <p class="run-state" data-state="@run.State">@state</p>
+                </div>
+                <p class="byline">
+                    <time datetime="@run.RequestedAt.ToString("O")">@await Model.FormatTimeAsync(run.RequestedAt)</time>
+                    @if (run.Automatic)
+                    {
+                        <span> · Automatic</span>
+                    }
+                    @if (run.RetryOf is not null)
+                    {
+                        <span> · Retry</span>
+                    }
+                </p>
+                @if (run.Detail is { } detail)
+                {
+                    <p>@detail</p>
+                }
+                <dl class="run-data">
+                    @if (run.Received is { } received)
+                    {
+                        <div><dt>Received</dt><dd>@received</dd></div>
+                    }
+                    @if (run.Imported is { } imported)
+                    {
+                        <div><dt>Stored or refreshed</dt><dd>@imported</dd></div>
+                    }
+                    @if (run.Summarized is { } summarized)
+                    {
+                        <div><dt>With summaries</dt><dd>@summarized</dd></div>
+                    }
+                    @if (run.ApifyCapCents is { } cap && run.State != RadarRunState.Skipped)
+                    {
+                        <div><dt>Apify cap</dt><dd>@RunsModel.Dollars(cap / 100m)</dd></div>
+                        <div><dt>Apify reported</dt><dd>@(run.ApifyCostUsd is { } cost ? RunsModel.Dollars(cost) : "Unavailable")</dd></div>
+                    }
+                    @if (run.ModelTokens is { } tokens)
+                    {
+                        <div><dt>OpenAI tokens</dt><dd>@tokens</dd></div>
+                    }
+                </dl>
+                @if (run.ApifyRunId is { } actorRunId)
+                {
+                    <p class="relevance"><a href="https://console.apify.com/view/runs/@actorRunId" rel="noreferrer">View Apify run</a></p>
+                }
+                @if (run.State == RadarRunState.Failed && Model.CanQueue)
+                {
+                    <form method="post" asp-page-handler="Retry" class="post-actions">
+                        <input type="hidden" name="runId" value="@run.Id" />
+                        <input type="hidden" name="requestId" value="@Model.RequestId" />
+                        <button class="quiet-button" type="submit">Retry import</button>
+                    </form>
+                }
+            </article>
+        }
+    </section>
+}

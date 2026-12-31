@@ -1,0 +1,16 @@
+@model PeopleList
+
+@if (TempData["PersonMessage"] is string message)
+{
+    <div class="review-notice">
+        <p role="status">@message</p>
+        @if (TempData["PersonUndo"] is string undo && TempData["PersonUrl"] is string url)
+        {
+            <form method="post" asp-page="/People" asp-page-handler="Review" asp-route-path="@Model.Path"
+                  asp-route-status="@Model.Status" asp-route-offset="@Model.Offset" asp-route-fromToday="@Model.FromToday">
+                <input type="hidden" name="profileUrl" value="@url" />
+                <button class="quiet-button" type="submit" name="decision" value="@undo">Undo</button>
+            </form>
+        }
+    </div>
+}

@@ -1,0 +1,21 @@
+@page "/login"
+@model LoginModel
+@{
+    ViewData["Title"] = "Sign in";
+}
+
+<section class="login-panel" aria-labelledby="login-heading">
+    <h1 id="login-heading">Sign in</h1>
+    <form method="post" asp-page="/Login">
+        <input asp-for="ReturnUrl" type="hidden" />
+        @if (!ViewData.ModelState.IsValid)
+        {
+            <div class="form-error" asp-validation-summary="ModelOnly" role="alert"></div>
+        }
+        <label asp-for="Login">Username</label>
+        <input asp-for="Login" autocomplete="username" autocapitalize="none" spellcheck="false" required />
+        <label asp-for="Password">Password</label>
+        <input id="Password" name="Password" type="password" autocomplete="current-password" required />
+        <button class="primary-button" type="submit">Sign in</button>
+    </form>
+</section>

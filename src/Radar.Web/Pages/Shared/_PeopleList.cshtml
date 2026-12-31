@@ -1,0 +1,55 @@
+@using Radar.Core
+@model PeopleList
+
+<ul class="people-list">
+    @foreach (var person in Model.Items)
+    {
+        <li>
+            <h3>
+                @if (person.ProfileUrl is { } profileUrl)
+                {
+                    <a href="@profileUrl" rel="noreferrer">@person.Name</a>
+                }
+                else
+                {
+                    @person.Name
+                }
+            </h3>
+            @if (!string.IsNullOrWhiteSpace(person.Role))
+            {
+                <p class="byline">@person.Role</p>
+            }
+            @foreach (var evidence in person.Evidence)
+            {
+                var label = evidence.Path switch
+                {
+                    PersonDiscoveryPath.Author => "Post author",
+                    PersonDiscoveryPath.Commenter => "Commenter",
+                    _ => "Direct search"
+                };
+                <div class="person-evidence">
+                    <p class="topic">@label</p>
+                    <p>@evidence.Reason</p>
+                    @if (evidence.Url is { } url)
+                    {
+                        <p class="relevance"><a href="@url" rel="noreferrer">@(evidence.OpensComment ? "Read comment" : "Read discussion")</a></p>
+                    }
+                </div>
+            }
+            @if (person.ProfileUrl is { } urlToReview)
+            {
+                <form class="post-actions person-actions" method="post" asp-page="/People" asp-page-handler="Review"
+                      asp-route-path="@Model.Path" asp-route-status="@Model.Status" asp-route-offset="@Model.Offset"
+                      asp-route-fromToday="@Model.FromToday" aria-label="Review @person.Name">
+                    <input type="hidden" name="profileUrl" value="@urlToReview" />
+                    <button class="quiet-button" type="submit" name="decision"
+                            value="@(person.Following ? PersonReviewAction.Unfollow : PersonReviewAction.Follow)">@(person.Following ? "Unfollow in Radar" : "Follow in Radar")</button>
+                    <button class="quiet-button" type="submit" name="decision"
+                            value="@(person.Muted ? PersonReviewAction.Unmute : PersonReviewAction.Mute)">@(person.Muted ? "Unmute" : "Mute")</button>
+                    <button class="quiet-button" type="submit" name="decision"
+                            value="@(person.Contacted ? PersonReviewAction.UndoContacted : PersonReviewAction.MarkContacted)">@(person.Contacted ? "Clear contacted status" : "Mark contacted")</button>
+                </form>
+            }
+        </li>
+    }
+</ul>
