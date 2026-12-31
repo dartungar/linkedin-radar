@@ -11,16 +11,15 @@ public sealed class PostgresPostReviewStore(RadarDbContext database, TimeProvide
     {
         var now = clock.GetUtcNow();
         var isPreview = await database.IsPreviewAsync(cancellationToken);
-        var pending = database.Posts.Where(post => post.ReviewState == PostReviewState.Pending);
-        pending = isPreview
-            ? pending.Where(post => post.OriginalUrl == null)
-            : pending.Where(post => post.OriginalUrl != null && post.PublishedAt >= now.AddDays(-7));
-
         var settings = await new PostgresRadarSettingsStore(database).ReadAsync(cancellationToken);
-        var candidates = await pending.AsNoTracking().ToListAsync(cancellationToken);
+        var countries = ProfileLocations.Expand(settings.ExcludedProfileLocations);
+        var discussions = isPreview ? database.Posts.Where(post => post.OriginalUrl == null)
+            : database.RecentDiscussions(now, countries);
+        var candidates = await discussions.Where(post => post.ReviewState == PostReviewState.Pending)
+            .AsNoTracking().ToListAsync(cancellationToken);
         var posts = PostRanking.Today(candidates.Select(ToDigest), now, settings.Watchlist, limit);
         IReadOnlyList<DigestPerson> people = isPreview ? [] : await new PostgresPersonReviewStore(database, clock)
-            .ListTodayAsync(now, settings.Watchlist, cancellationToken);
+            .ListTodayAsync(now, settings.Watchlist, countries, cancellationToken);
         return (posts, people, isPreview);
     }
 

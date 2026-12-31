@@ -96,6 +96,14 @@ With an existing database, set `CONNECTIONSTRINGS__RADAR` and `APIFY_API_KEY` in
 
 Open `/settings` after signing in to edit topics, add search phrases, exclude phrases, set your time zone, and adjust the per-import Apify cap and the number of new OpenAI summaries. Settings are saved in PostgreSQL. The time zone applies immediately. Topic, phrase, and limit changes apply to future imports. A cap of zero pauses Apify, and a summary limit of zero reuses cached summaries without requesting new ones. Provider status shows whether credentials are configured for the importer.
 
+### Filter by profile location
+
+In **Settings → Excluded profile locations**, enter two-letter country codes separated by commas or new lines. You can also enter `Africa` ([UN geographic region](https://unstats.un.org/unsd/methodology/m49/overview/)) or `Arab League` ([member countries](https://digitallibrary.un.org/record/4058601/files/1413333-EN.pdf#page=9)). Clear the field to turn the filter off.
+
+Radar uses the last country reported on a personal LinkedIn profile. The listed country may differ from the person's residence or the location of a job. People with no known country stay visible. Settings changes immediately affect known profiles in **Today** and **People → Recent**. Review history, Following, Muted and Contacted remain accessible. Hidden discussions use no new summary slots and are skipped when searching for commenters.
+
+With the filter on, the next [post](https://apify.com/harvestapi/linkedin-post-search/input-schema) and [comment](https://apify.com/harvestapi/linkedin-post-comments/input-schema) imports request detailed profiles. This can reduce the number of results under the same Apify cap. Radar stores only the country code as additional location data, keyed by profile URL. Existing profiles gain a location when they appear again in an import. There is no separate lookup or backfill.
+
 ### Automatic imports
 
 In **Settings → Schedule**, enable **Automatically import posts and commenters**. This is off by default. The worker checks once a minute. It starts a post search when due and queues a commenter search if posts were imported. Each search has its own Apify cap. With the default settings, one cycle can use up to $0.20 on Apify, plus any OpenAI usage.

@@ -14,6 +14,7 @@ public sealed record RadarSettings
 
     public string[] CustomTopics { get; init; } = [];
     public string[] ExcludedPhrases { get; init; } = [];
+    public string[] ExcludedProfileLocations { get; init; } = [];
     public string[] Roles { get; init; } = ["Engineering manager", "Staff engineer", "Senior engineer", "Technical recruiter"];
     public string[] Regions { get; init; } = [];
     public string[] Watchlist { get; init; } = [];

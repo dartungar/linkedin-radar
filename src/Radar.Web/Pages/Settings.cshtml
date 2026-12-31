@@ -24,7 +24,7 @@
         <div class="settings-grid">
             <section class="settings-card" aria-labelledby="discovery-heading">
                 <h2 id="discovery-heading">Discussion topics</h2>
-                <p class="field-hint">Topic changes and exclusions apply on the next import.</p>
+                <p class="field-hint">Topic and phrase changes apply on the next import.</p>
                 <fieldset class="topic-options">
                     <legend>Topics to search</legend>
                     @for (var index = 0; index < BackendTopics.Presets.Count; index++)
@@ -47,6 +47,13 @@
                 <label asp-for="Input.ExcludedPhrases">Excluded phrases</label>
                 <textarea asp-for="Input.ExcludedPhrases" rows="3" aria-describedby="excluded-hint"></textarea>
                 <p id="excluded-hint" class="field-hint">One phrase per line. Matches are skipped before summarization.</p>
+
+                <label asp-for="Input.ExcludedProfileLocations">Excluded profile locations</label>
+                <textarea asp-for="Input.ExcludedProfileLocations" rows="2" aria-describedby="location-hint location-cost"></textarea>
+                <p id="location-hint" class="field-hint">Enter two-letter country codes, Africa or Arab League, separated by commas.
+                    This hides people and their discussions based on their listed country. Unknown locations stay visible.</p>
+                <p id="location-cost" class="field-hint">Leave blank to turn off filtering. When enabled, imports request profile details.
+                    This can return fewer results under the same Apify cap.</p>
             </section>
 
             <section class="settings-card" aria-labelledby="import-heading">
@@ -90,7 +97,7 @@
                 <textarea asp-for="Input.Roles" rows="4" aria-describedby="roles-hint"></textarea>
                 <p id="roles-hint" class="field-hint">One role per line.</p>
 
-                <label asp-for="Input.Regions">Regions</label>
+                <label asp-for="Input.Regions">Regions for future profile searches</label>
                 <textarea asp-for="Input.Regions" rows="2" aria-describedby="region-hint"></textarea>
                 <p id="region-hint" class="field-hint">One region per line. Leave blank for any location.</p>
 

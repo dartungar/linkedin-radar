@@ -65,7 +65,18 @@ public sealed class HarvestCommentSearchTests
         Assert.That(batch.Matches, Is.Empty);
     }
 
-    private sealed class StubHandler : HttpMessageHandler
+    [Test]
+    public async Task LocationFilterRequestsEnrichedCommentersUnderTheSameCap()
+    {
+        using var client = new HttpClient(new StubHandler(enrich: true));
+        var settings = new RadarSettings { ExcludedProfileLocations = ["Africa"] };
+        var batch = await new HarvestCommentSearch(client, new FixedClock(), settings).SearchAsync("fixture-token",
+            [new("post-101", PostUrl), new("post-102", "https://www.linkedin.com/feed/update/urn:li:activity:102/")]);
+
+        Assert.That(batch.Matches.Select(comment => comment.CountryCode), Is.EqualTo(new[] { "NG", null }));
+    }
+
+    private sealed class StubHandler(bool enrich = false) : HttpMessageHandler
     {
         public int Calls { get; private set; }
 
@@ -84,7 +95,7 @@ public sealed class HarvestCommentSearchTests
                     Assert.That(input.GetProperty("posts").GetArrayLength(), Is.EqualTo(2));
                     Assert.That(input.GetProperty("maxItems").GetInt32(), Is.EqualTo(5));
                     Assert.That(input.GetProperty("scrapeReplies").GetBoolean(), Is.False);
-                    Assert.That(input.GetProperty("profileScraperMode").GetString(), Is.EqualTo("short"));
+                    Assert.That(input.GetProperty("profileScraperMode").GetString(), Is.EqualTo(enrich ? "main" : "short"));
                 });
 
                 return ApifyFixture.Run("SUCCEEDED");
@@ -109,7 +120,7 @@ public sealed class HarvestCommentSearchTests
             };
         }
 
-        private static object Row(string id, string? url, string text = Content, string profile = Profile,
+        private object Row(string id, string? url, string text = Content, string profile = Profile,
             string postId = "101", DateTimeOffset? at = null) => new
         {
             id,
@@ -117,7 +128,8 @@ public sealed class HarvestCommentSearchTests
             linkedinUrl = url,
             commentary = text,
             createdAt = at ?? Now.AddHours(-1),
-            actor = new { name = "Fixture Engineer", linkedinUrl = profile, position = "Backend engineer" },
+            actor = new { name = "Fixture Engineer", linkedinUrl = profile, position = "Backend engineer",
+                location = enrich && id == "201" ? new { countryCode = "ng" } : null },
         };
     }
 

@@ -85,8 +85,8 @@ public sealed class PostgresPersonReviewStore(RadarDbContext database, TimeProvi
         return PersonReviewResult.Changed;
     }
 
-    internal Task<IReadOnlyList<DigestPerson>> ListTodayAsync(DateTimeOffset now, string[] watchlist, CancellationToken ct) =>
-        ReadPeopleAsync(now, watchlist, 3, 0, null, null, onlyUnreviewed: true, ct);
+    internal Task<IReadOnlyList<DigestPerson>> ListTodayAsync(DateTimeOffset now, string[] watchlist, string[] countries, CancellationToken ct) =>
+        ReadPeopleAsync(now, watchlist, countries, 3, 0, null, null, onlyUnreviewed: true, ct);
 
     public async Task<(IReadOnlyList<DigestPerson> People, bool IsPreview)> ListPeopleAsync(
         int limit, PersonDiscoveryPath? path, CancellationToken cancellationToken,
@@ -98,12 +98,13 @@ public sealed class PostgresPersonReviewStore(RadarDbContext database, TimeProvi
         }
 
         var preferences = await settings.ReadAsync(cancellationToken);
-        var people = await ReadPeopleAsync(clock.GetUtcNow(), preferences.Watchlist, limit, offset, path, status,
+        var countries = ProfileLocations.Expand(preferences.ExcludedProfileLocations);
+        var people = await ReadPeopleAsync(clock.GetUtcNow(), preferences.Watchlist, countries, limit, offset, path, status,
             onlyUnreviewed: false, cancellationToken);
         return (people, false);
     }
 
-    private async Task<IReadOnlyList<DigestPerson>> ReadPeopleAsync(DateTimeOffset now, string[] watchlist,
+    private async Task<IReadOnlyList<DigestPerson>> ReadPeopleAsync(DateTimeOffset now, string[] watchlist, string[] countries,
         int limit, int offset, PersonDiscoveryPath? path, PersonReviewStatus? status, bool onlyUnreviewed, CancellationToken ct)
     {
         var following = watchlist.ToHashSet(Profiles);
@@ -117,7 +118,7 @@ public sealed class PostgresPersonReviewStore(RadarDbContext database, TimeProvi
         };
 
         // Current recommendations use recent discussions. A status view can also show older evidence.
-        var discussions = history is null ? database.RecentDiscussions(now)
+        var discussions = history is null ? database.RecentDiscussions(now, countries)
             : database.Posts.Where(post => post.OriginalUrl != null && post.PublishedAt != null);
         var posts = discussions.Where(post => post.AuthorProfileUrl != null && post.Author != "Unknown author" && post.Author != "");
         var comments = database.Commenters.AsQueryable();
@@ -126,6 +127,11 @@ public sealed class PostgresPersonReviewStore(RadarDbContext database, TimeProvi
             var keys = history.Select(url => url.ToLowerInvariant()).ToArray();
             posts = posts.Where(post => keys.Contains(post.AuthorProfileUrl!.ToLower()));
             comments = comments.Where(comment => keys.Contains(comment.ProfileUrl.ToLower()));
+        }
+        else if (countries.Length > 0)
+        {
+            var excluded = database.ExcludedProfiles(countries);
+            comments = comments.Where(comment => !excluded.Contains(comment.ProfileUrl.ToLower()));
         }
 
         var authors = await posts.Select(post => new PersonSighting(post.AuthorProfileUrl!, post.Author,

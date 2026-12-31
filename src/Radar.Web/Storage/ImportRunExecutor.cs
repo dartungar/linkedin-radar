@@ -46,12 +46,14 @@ internal sealed class ImportRunExecutor(RadarDbContext database, PostgresRunStor
             }
             else
             {
-                using var apify = CreateClient(TimeSpan.FromSeconds(35), 1_048_576);
+                var excludedCountries = ProfileLocations.Expand(settings.ExcludedProfileLocations);
+                // Enriched profiles can include work and education history in the provider response.
+                using var apify = CreateClient(TimeSpan.FromSeconds(35), excludedCountries.Length == 0 ? 1_048_576 : 8_388_608);
                 if (run.Kind == RadarRunKind.Posts)
                 {
                     var batch = await new HarvestPostSearch(apify, clock, settings).SearchAsync(token, ct, RecordApifyReceipt);
                     result = result with { Received = batch.Received };
-                    var summaries = await SummarizeAsync(batch, settings.NewSummariesPerImport, ct);
+                    var summaries = await SummarizeAsync(batch, settings.NewSummariesPerImport, excludedCountries, ct);
                     result = result with { ModelTokens = summaries.ModelTokens };
                     await using var transaction = await database.Database.BeginTransactionAsync(ct);
                     await PostImport.ImportAsync(database, summaries.Posts, ct);
@@ -74,7 +76,7 @@ internal sealed class ImportRunExecutor(RadarDbContext database, PostgresRunStor
                     return;
                 }
 
-                var discussions = await CommentImport.ReadDiscussionsAsync(database, clock.GetUtcNow(), ct);
+                var discussions = await CommentImport.ReadDiscussionsAsync(database, clock.GetUtcNow(), excludedCountries, ct);
                 if (discussions.Count > 0)
                 {
                     var batch = await new HarvestCommentSearch(apify, clock, settings)
@@ -122,7 +124,7 @@ internal sealed class ImportRunExecutor(RadarDbContext database, PostgresRunStor
         await runs.CompleteAsync(result, finishDeadline.Token);
     }
 
-    private async Task<PostSummaryResult> SummarizeAsync(HarvestPostBatch batch, int maxNewSummaries, CancellationToken ct)
+    private async Task<PostSummaryResult> SummarizeAsync(HarvestPostBatch batch, int maxNewSummaries, string[] excludedCountries, CancellationToken ct)
     {
         var model = Environment.GetEnvironmentVariable("AI__MODEL")?.Trim();
         var key = Environment.GetEnvironmentVariable("AI__APIKEY")?.Trim();
@@ -133,10 +135,12 @@ internal sealed class ImportRunExecutor(RadarDbContext database, PostgresRunStor
 
         var ids = batch.Candidates.Select(candidate => candidate.Post.Id).ToArray();
         var cache = await PostImport.ReadSummaryCacheAsync(database, ids, ct);
-        var dismissed = await PostImport.DismissedAsync(database, ids, ct);
+        var skip = await PostImport.DismissedAsync(database, ids, ct);
+        skip.UnionWith(await PostImport.ExcludedByLocationAsync(database,
+            batch.Candidates.Select(candidate => candidate.Post).ToArray(), excludedCountries, ct));
         using var client = CreateClient(TimeSpan.FromSeconds(45), 131_072);
         return await new OpenAiPostSummarizer(client, model ?? "", key ?? "", maxNewSummaries)
-            .SummarizeAsync(batch.Candidates, cache, ct, dismissed);
+            .SummarizeAsync(batch.Candidates, cache, ct, skip);
     }
 
     private static RadarRun Failed(RadarRun result, string detail) => result with

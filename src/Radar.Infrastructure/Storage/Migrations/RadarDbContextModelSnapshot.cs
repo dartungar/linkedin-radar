@@ -234,6 +234,22 @@ namespace Radar.Infrastructure.Storage.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Radar.Infrastructure.Storage.StoredProfileCountry", b =>
+                {
+                    b.Property<string>("ProfileUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.HasKey("ProfileUrl");
+
+                    b.ToTable("profile_countries", (string)null);
+                });
+
             modelBuilder.Entity("Radar.Infrastructure.Storage.StoredRadarSettings", b =>
                 {
                     b.Property<int>("Id")

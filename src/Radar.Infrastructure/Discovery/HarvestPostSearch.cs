@@ -28,6 +28,7 @@ public sealed class HarvestPostSearch(HttpClient client, TimeProvider clock, Rad
             maxPosts = PostsPerQuery,
             postedLimit = "week",
             sortBy = "date",
+            profileScraperMode = settings.ExcludedProfileLocations.Length == 0 ? "short" : "main",
             scrapeComments = false,
             scrapeReactions = false,
         };
@@ -73,14 +74,15 @@ public sealed class HarvestPostSearch(HttpClient client, TimeProvider clock, Rad
             "", $"Matched {topic} terms.", "",
             $"https://www.linkedin.com/feed/update/urn:li:{identity}/",
             AuthorProfileUrl: profileUrl, AuthorHeadline: headline,
-            CommentCount: item.Engagement?.Comments is >= 0 ? item.Engagement.Comments : null);
+            CommentCount: item.Engagement?.Comments is >= 0 ? item.Engagement.Comments : null,
+            AuthorCountryCode: profileUrl is null ? null : HarvestText.CountryCode(item.Author!.Location));
         return new HarvestPostCandidate(post, text);
     }
 
     private sealed record HarvestPost(string? Type, string? LinkedInUrl, string? Content, HarvestAuthor? Author,
         HarvestDate? PostedAt, HarvestEngagement? Engagement);
 
-    private sealed record HarvestAuthor(string? Name, string? LinkedInUrl, string? Info);
+    private sealed record HarvestAuthor(string? Name, string? LinkedInUrl, string? Info, System.Text.Json.JsonElement Location);
     private sealed record HarvestDate(string? Date);
     private sealed record HarvestEngagement(int? Comments);
 }

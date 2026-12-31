@@ -48,6 +48,14 @@ public sealed class SettingsModel(IConfiguration configuration, IRadarSettingsSt
         }
 
         var exclusions = ReadLines(Input.ExcludedPhrases, nameof(Input.ExcludedPhrases), 30, 100);
+        var locations = (Input.ExcludedProfileLocations ?? "")
+            .Split([',', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(ProfileLocations.Normalize).Distinct().ToArray();
+        if (locations.Contains(null))
+        {
+            ModelState.AddModelError("Input.ExcludedProfileLocations",
+                "Enter two-letter country codes, Africa or Arab League, separated by commas or new lines.");
+        }
         var roles = ReadLines(Input.Roles, nameof(Input.Roles), 15, 100);
         var regions = ReadLines(Input.Regions, nameof(Input.Regions), 15, 100);
         var profiles = ReadLines(Input.Watchlist, nameof(Input.Watchlist), RadarSettings.MaximumWatchlistSize, 500)
@@ -78,6 +86,7 @@ public sealed class SettingsModel(IConfiguration configuration, IRadarSettingsSt
             Topics = topics,
             CustomTopics = customTopics,
             ExcludedPhrases = exclusions,
+            ExcludedProfileLocations = locations.OfType<string>().ToArray(),
             Roles = roles,
             Regions = regions,
             Watchlist = profiles.OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
@@ -119,6 +128,7 @@ public sealed class SettingsModel(IConfiguration configuration, IRadarSettingsSt
 
         [StringLength(300)] public string? CustomTopics { get; set; }
         [StringLength(3_100)] public string? ExcludedPhrases { get; set; }
+        [StringLength(1_550)] public string? ExcludedProfileLocations { get; set; }
         [StringLength(1_550)] public string? Roles { get; set; }
         [StringLength(1_550)] public string? Regions { get; set; }
         [StringLength(12_550)] public string? Watchlist { get; set; }
@@ -138,6 +148,7 @@ public sealed class SettingsModel(IConfiguration configuration, IRadarSettingsSt
             Topics = settings.Topics,
             CustomTopics = string.Join('\n', settings.CustomTopics),
             ExcludedPhrases = string.Join('\n', settings.ExcludedPhrases),
+            ExcludedProfileLocations = string.Join(", ", settings.ExcludedProfileLocations),
             Roles = string.Join('\n', settings.Roles),
             Regions = string.Join('\n', settings.Regions),
             Watchlist = string.Join('\n', settings.Watchlist),
