@@ -2,9 +2,27 @@
 
 LinkedIn Radar shows a rolling review of discussions and people. A preview with sample posts, people and a writing idea is available before the first live import. PostgreSQL stores post and profile reviews in the Compose setup.
 
+## Set the owner password
+
+Choose a long random password and keep it in your password manager. Run this once with the .NET 10 SDK. The prompt hides your input and prints a salted ASP.NET Core Identity hash.
+
+```sh
+dotnet run --project src/Radar.Web -- --hash-password
+```
+
+Set `AUTH__LOGIN` and `AUTH__PASSWORD_HASH` in Coolify or in the ignored local `.env` file, one assignment per line. Paste the entire hash, including trailing `=` characters. Remove the old `AUTH__PASSWORD` setting. To rotate the password, generate a new hash and redeploy. Use a fresh password for production if the old one was stored in plaintext.
+
+## Deploy on Coolify
+
+1. Create a Git-based **Docker Compose** application with `/compose.coolify.yaml` and Coolify-managed routing. Assign an HTTPS domain to **web** on internal port **8080**. Traefik handles TLS. No host ports or local certificates are needed.
+2. Set the two owner variables above. Coolify generates `SERVICE_PASSWORD_POSTGRES` for the private database. Keep it stable with the database volume. Optionally set `APIFY_API_KEY`, `AI__APIKEY` and `AI__MODEL` for the worker.
+3. Deploy and open the HTTPS domain in a private window. Expect Tinyauth first, then Radar’s login. Verify the generated HTTPS router includes `tinyauth-auth@docker`. The [Coolify middleware label](https://coolify.io/docs/core/networking/proxy/traefik/custom-middlewares) references an existing middleware with that name.
+
+Radar trusts forwarded HTTPS and client IP headers only from `coolify-proxy`, resolved at startup. If the proxy has a different name or Docker DNS cannot resolve it, set `RADAR_PROXY_ADDRESS` to its name or IP on the application's Docker network. Restart web if the proxy IP changes. The `migrate` service exits successfully after setup and can be excluded from Coolify's health status.
+
 ## Run the local preview
 
-Use the .NET 10 SDK and an ASP.NET Core development certificate. For local runs, put `AUTH__LOGIN` and `AUTH__PASSWORD` in the repository’s `.env`, one assignment per line. Use a long, random password. You can quote values that contain spaces or `#`. A process environment variable takes precedence over the matching `.env` value. The local preview runs without an Apify key.
+Set the owner credentials above and use an ASP.NET Core development certificate. A process environment variable takes precedence over the matching `.env` value. The local preview runs without an Apify key.
 
 ```sh
 dotnet dev-certs https
@@ -15,7 +33,7 @@ Open `https://localhost:7043` and sign in. If your browser does not trust the de
 
 ## Run with PostgreSQL
 
-Keep `AUTH__LOGIN` and `AUTH__PASSWORD` in `.env`. Add `RADAR_DB_PASSWORD` and `RADAR_HTTPS_PASSWORD` with separate random values. In Compose’s `.env` syntax, single-quote values that contain characters such as `$` or `#`.
+Keep `AUTH__LOGIN` and `AUTH__PASSWORD_HASH` in `.env`. Add `RADAR_DB_PASSWORD` and `RADAR_HTTPS_PASSWORD` with separate random values. In Compose’s `.env` syntax, single-quote values that contain characters such as `$` or `#`.
 
 Create a local HTTPS certificate in the ignored `.radar` directory. Use the same password you set for `RADAR_HTTPS_PASSWORD`.
 

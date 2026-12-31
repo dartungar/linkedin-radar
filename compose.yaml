@@ -43,7 +43,7 @@ services:
     environment:
       <<: *database-environment
       AUTH__LOGIN: ${AUTH__LOGIN:?Set AUTH__LOGIN in .env}
-      AUTH__PASSWORD: ${AUTH__PASSWORD:?Set AUTH__PASSWORD in .env}
+      AUTH__PASSWORD_HASH: ${AUTH__PASSWORD_HASH:?Set AUTH__PASSWORD_HASH in .env}
       Radar__ApifyConfigured: ${APIFY_API_KEY:+true}
       Radar__AiKeyConfigured: ${AI__APIKEY:+true}
       Radar__AiModelConfigured: ${AI__MODEL:+true}

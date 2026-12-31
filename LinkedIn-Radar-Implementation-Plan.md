@@ -70,14 +70,14 @@ Use ASP.NET Core cookie authentication without an Identity user database. No reg
 | Environment variable | Purpose |
 |---|---|
 | AUTH__LOGIN | Required owner login |
-| AUTH__PASSWORD | Required long, randomly generated owner password |
+| AUTH__PASSWORD_HASH | Owner password hash generated with `--hash-password` |
 | CONNECTIONSTRINGS__RADAR | PostgreSQL connection string for persistent storage and imports |
 | APIFY_API_KEY | HarvestAPI imports in the worker and CLI |
 | SEARCH__APIKEY | Brave Search provider probe only |
 | AI__APIKEY and AI__MODEL | Required only for model-assisted features |
 
-1. Read login and password from the process environment at startup. For local runs, use the ignored `.env` file for variables absent from the process environment. Fail closed if either credential is absent or blank. Never ship default credentials. Keep real values out of source control, Docker images, logs, diagnostics, the browser and application tables. Commit only empty placeholders.
-2. On startup create a salted in-memory password hash with PasswordHasher. Verify every attempt against that hash, including unknown logins. Apply per-client and global login throttling. Trust forwarded client addresses only from the configured proxy.
+1. Read login and password hash from the process environment at startup. For local runs, use the ignored `.env` file for variables absent from the process environment. Fail closed if either credential is absent or blank. Never ship default credentials. Keep real values out of source control, Docker images, logs, diagnostics, the browser and application tables. Commit only empty placeholders.
+2. Use ASP.NET Core PasswordHasher to generate the salted hash offline. Verify every attempt against that hash, including unknown logins. Apply per-client and global login throttling. Trust forwarded client addresses only from the configured proxy.
 3. Require authentication by default. Allow anonymous access to the login page and necessary static assets only. Use antiforgery validation on all state-changing forms, including login, logout and manual refresh. Accept local return URLs only.
 4. Issue a Secure, HttpOnly, SameSite=Lax cookie with an eight-hour absolute lifetime over HTTPS. Include a random startup identifier in the ticket and reject mismatches in ValidatePrincipal. This deliberately signs the owner out on every restart, including credential rotation. Run a single replica.
 5. Rotate credentials by changing the environment and restarting the app. Use a secret manager or protected deployment environment to inject values. Environment variables remain readable to sufficiently privileged host users.

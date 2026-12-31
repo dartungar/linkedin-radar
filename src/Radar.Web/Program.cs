@@ -13,6 +13,12 @@ using Radar.Web;
 using Radar.Web.Auth;
 using Radar.Web.Storage;
 
+if (args is ["--hash-password"])
+{
+    Environment.ExitCode = HashPasswordCommand.Run();
+    return;
+}
+
 if (args is ["--run-worker"])
 {
     await ImportWorker.RunHostAsync();
@@ -96,12 +102,21 @@ builder.Services.AddRateLimiter(LoginThrottle.Configure);
 
 if (!string.IsNullOrWhiteSpace(proxyAddress))
 {
+    var proxies = await Dns.GetHostAddressesAsync(proxyAddress);
+    if (proxies.Length == 0)
+    {
+        throw new InvalidOperationException("Could not resolve Proxy:Address.");
+    }
+
     builder.Services.Configure<ForwardedHeadersOptions>(options =>
     {
         options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
         options.KnownIPNetworks.Clear();
         options.KnownProxies.Clear();
-        options.KnownProxies.Add(IPAddress.Parse(proxyAddress));
+        foreach (var address in proxies)
+        {
+            options.KnownProxies.Add(address);
+        }
     });
 }
 

@@ -5,21 +5,21 @@ namespace Radar.Web.Auth;
 internal static class OwnerCredentials
 {
     private const string LoginKey = "AUTH__LOGIN";
-    private const string PasswordKey = "AUTH__PASSWORD";
+    private const string PasswordHashKey = "AUTH__PASSWORD_HASH";
 
-    public static (string Login, string Password) Read(string contentRoot)
+    public static (string Login, string PasswordHash) Read(string contentRoot)
     {
         var login = Environment.GetEnvironmentVariable(LoginKey);
-        var password = Environment.GetEnvironmentVariable(PasswordKey);
+        var passwordHash = Environment.GetEnvironmentVariable(PasswordHashKey);
 
-        if ((login is null || password is null) && FindEnvFile(contentRoot) is { } path)
+        if ((login is null || passwordHash is null) && FindEnvFile(contentRoot) is { } path)
         {
-            var fileValues = ReadEnvFile(path, readLogin: login is null, readPassword: password is null);
+            var fileValues = ReadEnvFile(path, readLogin: login is null, readPasswordHash: passwordHash is null);
             login ??= fileValues.Login;
-            password ??= fileValues.Password;
+            passwordHash ??= fileValues.PasswordHash;
         }
 
-        return (Require(LoginKey, login), Require(PasswordKey, password));
+        return (Require(LoginKey, login), Require(PasswordHashKey, passwordHash));
     }
 
     private static string? FindEnvFile(string contentRoot)
@@ -42,10 +42,10 @@ internal static class OwnerCredentials
         return null;
     }
 
-    private static (string? Login, string? Password) ReadEnvFile(string path, bool readLogin, bool readPassword)
+    private static (string? Login, string? PasswordHash) ReadEnvFile(string path, bool readLogin, bool readPasswordHash)
     {
         string? login = null;
-        string? password = null;
+        string? passwordHash = null;
 
         foreach (var line in File.ReadLines(path))
         {
@@ -65,13 +65,13 @@ internal static class OwnerCredentials
             {
                 login = ParseValue(line.AsSpan(separator + 1), key);
             }
-            else if (readPassword && key == PasswordKey)
+            else if (readPasswordHash && key == PasswordHashKey)
             {
-                password = ParseValue(line.AsSpan(separator + 1), key);
+                passwordHash = ParseValue(line.AsSpan(separator + 1), key);
             }
         }
 
-        return (login, password);
+        return (login, passwordHash);
     }
 
     private static string ParseValue(ReadOnlySpan<char> input, string key)
