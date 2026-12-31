@@ -215,6 +215,45 @@ public sealed class PostgresTests
     }
 
     [Test]
+    public async Task CompletedReviewIncludesDismissedDiscussionsAndClearsOnUndo()
+    {
+        await using var transaction = await database.Database.BeginTransactionAsync();
+        var store = new PostgresPostReviewStore(database, clock);
+        var post = new DigestPost("linkedin:activity:1", "SQL Server", "Discussion", "Ada", clock.Now,
+            "", "", "", "https://www.linkedin.com/feed/update/urn:li:activity:1/");
+        await PostImport.ImportAsync(database, [post]);
+
+        Assert.That((await store.ListTodayAsync(5, default)).CaughtUp, Is.False);
+        await store.TryChangeAsync(post.Id, PostReviewState.Pending, PostReviewState.Dismissed, default);
+        Assert.That((await store.ListTodayAsync(5, default)).CaughtUp, Is.True);
+        await store.TryChangeAsync(post.Id, PostReviewState.Dismissed, PostReviewState.Pending, default);
+        Assert.That((await store.ListTodayAsync(5, default)).CaughtUp, Is.False);
+    }
+
+    [Test]
+    public async Task RefreshKeepsLastImportedDiscussionTimeAfterFailureAndSeparateCommentRun()
+    {
+        await using var transaction = await database.Database.BeginTransactionAsync();
+        var queue = new PostgresRunStore(database, clock);
+        async Task Complete(RadarRunKind kind, RadarRunState state)
+        {
+            clock.Now = clock.Now.AddMinutes(1);
+            await queue.EnqueueAsync(Guid.NewGuid(), kind);
+            var run = await queue.ClaimAsync();
+            await queue.CompleteAsync(run! with { State = state }, default);
+        }
+
+        await Complete(RadarRunKind.Posts, RadarRunState.Partial);
+        var updated = clock.Now;
+        await Complete(RadarRunKind.Posts, RadarRunState.Failed);
+        await Complete(RadarRunKind.Comments, RadarRunState.Succeeded);
+        var refresh = await queue.DigestRefreshAsync(default);
+        Assert.That(refresh.Posts?.State, Is.EqualTo(RadarRunState.Failed));
+        Assert.That(refresh.Comments?.State, Is.EqualTo(RadarRunState.Succeeded));
+        Assert.That(refresh.Updated, Is.EqualTo(updated));
+    }
+
+    [Test]
     public async Task StaleWorkExpiresAndCompletedImportsResetTheScheduleEvenWithNoResults()
     {
         await using var transaction = await database.Database.BeginTransactionAsync();
@@ -236,7 +275,10 @@ public sealed class PostgresTests
         Assert.That(await queue.CompleteAsync(run with { State = RadarRunState.Succeeded, Imported = 0 }, default), Is.True);
         Assert.That(await queue.NextPostImportAsync(settings, default), Is.EqualTo(clock.Now.AddHours(6)));
         var store = new PostgresPostReviewStore(database, clock);
-        Assert.That((await store.ListTodayAsync(5, default)).IsPreview, Is.False);
+        var digest = await store.ListTodayAsync(5, default);
+        Assert.That(digest.IsPreview, Is.False);
+        Assert.That(digest.CaughtUp, Is.False);
+        Assert.That((await queue.DigestRefreshAsync(default)).Posts?.Imported, Is.Zero);
         Assert.That((await new PostgresPersonReviewStore(database, clock).ListPeopleAsync(3, null, default)).IsPreview, Is.False);
     }
 

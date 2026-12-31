@@ -9,7 +9,8 @@ public sealed record TodayDigest(
     IReadOnlyList<DigestPost> Posts,
     IReadOnlyList<DigestPerson> People,
     DigestIdea? Idea,
-    bool IsPreview);
+    bool IsPreview,
+    bool CaughtUp = false);
 
 public sealed record DigestPost(
     string Id,

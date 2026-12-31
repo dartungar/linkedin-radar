@@ -56,8 +56,6 @@ public sealed class SettingsModel(IConfiguration configuration, IRadarSettingsSt
             ModelState.AddModelError("Input.ExcludedProfileLocations",
                 "Enter two-letter country codes, Africa or Arab League, separated by commas or new lines.");
         }
-        var roles = ReadLines(Input.Roles, nameof(Input.Roles), 15, 100);
-        var regions = ReadLines(Input.Regions, nameof(Input.Regions), 15, 100);
         var profiles = ReadLines(Input.Watchlist, nameof(Input.Watchlist), RadarSettings.MaximumWatchlistSize, 500)
             .Select(LinkedInLinks.GetProfileUrl).ToArray();
         if (profiles.Any(profile => profile is null))
@@ -71,32 +69,22 @@ public sealed class SettingsModel(IConfiguration configuration, IRadarSettingsSt
             ModelState.AddModelError("Input.TimeZoneId", "Enter a time zone such as Asia/Tbilisi or UTC.");
         }
 
-        if (Input.ExperienceNotes?.Any(character => char.IsControl(character) && !char.IsWhiteSpace(character)) == true)
-        {
-            ModelState.AddModelError("Input.ExperienceNotes", "Use plain text for experience notes.");
-        }
-
         if (!ModelState.IsValid)
         {
             return Page();
         }
 
-        var settings = new RadarSettings
+        var current = await store.ReadAsync(cancellationToken);
+        var settings = current with
         {
             Topics = topics,
             CustomTopics = customTopics,
             ExcludedPhrases = exclusions,
             ExcludedProfileLocations = locations.OfType<string>().ToArray(),
-            Roles = roles,
-            Regions = regions,
             Watchlist = profiles.OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
-            ExperienceNotes = Input.ExperienceNotes?.Trim() ?? "",
             TimeZoneId = timeZoneId,
             AutomaticImports = Input.AutomaticImports,
             CollectionIntervalHours = Input.CollectionIntervalHours!.Value,
-            PeopleSearchTime = Input.PeopleSearchTime!.Value,
-            DigestTime = Input.DigestTime!.Value,
-            MondayIdeasTime = Input.MondayIdeasTime!.Value,
             ApifyLimitCents = Input.ApifyLimitCents!.Value,
             NewSummariesPerImport = Input.NewSummariesPerImport!.Value,
         };
@@ -129,17 +117,11 @@ public sealed class SettingsModel(IConfiguration configuration, IRadarSettingsSt
         [StringLength(300)] public string? CustomTopics { get; set; }
         [StringLength(3_100)] public string? ExcludedPhrases { get; set; }
         [StringLength(1_550)] public string? ExcludedProfileLocations { get; set; }
-        [StringLength(1_550)] public string? Roles { get; set; }
-        [StringLength(1_550)] public string? Regions { get; set; }
         [StringLength(12_550)] public string? Watchlist { get; set; }
         public string[] OriginalWatchlist { get; set; } = [];
-        [StringLength(6_000)] public string? ExperienceNotes { get; set; }
         [Required, StringLength(100)] public string? TimeZoneId { get; set; }
         public bool AutomaticImports { get; set; }
         [Required, Range(1, 24)] public int? CollectionIntervalHours { get; set; }
-        [Required, DataType(DataType.Time)] public TimeOnly? PeopleSearchTime { get; set; }
-        [Required, DataType(DataType.Time)] public TimeOnly? DigestTime { get; set; }
-        [Required, DataType(DataType.Time)] public TimeOnly? MondayIdeasTime { get; set; }
         [Required, Range(0, 100)] public int? ApifyLimitCents { get; set; }
         [Required, Range(0, RadarSettings.MaximumNewSummaries)] public int? NewSummariesPerImport { get; set; }
 
@@ -149,17 +131,11 @@ public sealed class SettingsModel(IConfiguration configuration, IRadarSettingsSt
             CustomTopics = string.Join('\n', settings.CustomTopics),
             ExcludedPhrases = string.Join('\n', settings.ExcludedPhrases),
             ExcludedProfileLocations = string.Join(", ", settings.ExcludedProfileLocations),
-            Roles = string.Join('\n', settings.Roles),
-            Regions = string.Join('\n', settings.Regions),
             Watchlist = string.Join('\n', settings.Watchlist),
             OriginalWatchlist = settings.Watchlist,
-            ExperienceNotes = settings.ExperienceNotes,
             TimeZoneId = settings.TimeZoneId,
             AutomaticImports = settings.AutomaticImports,
             CollectionIntervalHours = settings.CollectionIntervalHours,
-            PeopleSearchTime = settings.PeopleSearchTime,
-            DigestTime = settings.DigestTime,
-            MondayIdeasTime = settings.MondayIdeasTime,
             ApifyLimitCents = settings.ApifyLimitCents,
             NewSummariesPerImport = settings.NewSummariesPerImport,
         };

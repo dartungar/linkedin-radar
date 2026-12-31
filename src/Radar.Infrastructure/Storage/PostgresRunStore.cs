@@ -64,6 +64,20 @@ public sealed class PostgresRunStore(RadarDbContext database, TimeProvider clock
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<(RadarRun? Posts, RadarRun? Comments, DateTimeOffset? Updated)> DigestRefreshAsync(CancellationToken ct)
+    {
+        await ExpireAbandonedAsync(ct);
+        var latest = await Runs.GroupBy(run => run.Kind)
+            .Select(group => group.OrderByDescending(run => run.RequestedAt).ThenByDescending(run => run.Id).First())
+            .ToListAsync(ct);
+        var posts = latest.SingleOrDefault(run => run.Kind == RadarRunKind.Posts);
+        var comments = latest.SingleOrDefault(run => run.Kind == RadarRunKind.Comments);
+        var updated = posts?.State is RadarRunState.Succeeded or RadarRunState.Partial
+            ? posts.FinishedAt
+            : (await LastSuccessesAsync(ct)).GetValueOrDefault(RadarRunKind.Posts);
+        return (posts, comments, updated);
+    }
+
     public Task<Dictionary<RadarRunKind, DateTimeOffset?>> LastSuccessesAsync(CancellationToken cancellationToken = default) =>
         Runs.Where(run => run.State == RadarRunState.Succeeded || run.State == RadarRunState.Partial)
             .GroupBy(run => run.Kind)

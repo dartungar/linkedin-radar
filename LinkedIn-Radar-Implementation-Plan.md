@@ -2,15 +2,16 @@
 
 Build a single-user web app that finds useful LinkedIn discussions, people and writing opportunities while the browser is closed. The daily review should take less than ten minutes. Opening LinkedIn is optional until the user wants to read the original, comment, connect or publish.
 
-**Next up — [Today refresh status](#82-remaining-priorities).** Show when the digest last refreshed and distinguish stale or failed imports from an empty review. Start the [14-day pilot](#9-verification-and-rollout) alongside this work.
+**Next up — [Watchlist collection](#82-remaining-priorities).** Start the [14-day pilot](#9-verification-and-rollout) alongside this work.
 
-**Implemented as of 2026-12-28**
+**Implemented as of 2026-12-31**
 
 - Owner login, sample preview, PostgreSQL migrations and Docker Compose services for the web app, worker and database.
 - Manual and scheduled HarvestAPI post and commenter imports, optional cached OpenAI summaries, per-import limits, run history and retries.
 - A rolling Today view with up to five ranked posts and three people. Saved and dismissed posts have paginated history and undo. People combines author and commenter evidence by profile URL.
+- Today links the last discussion refresh to Runs and flags overdue, partial and failed refreshes. Review actions update in place with Undo. An empty import and a completed review have separate messages.
 - [People management](#81-people-management) with persistent follow, mute and contact decisions, undo and status filters. Reviewed profiles leave Today’s people suggestions.
-- Settings for topics, exclusions, time zone, scheduling and limits. The watchlist boosts posts already found by topic search. Roles, regions and experience notes are stored for future use. Direct people search and writing ideas appear only in the preview.
+- Settings for topics, exclusions, time zone, scheduling and limits. The watchlist boosts posts already found by topic search. Settings preserves existing roles, regions, notes and future schedule times without displaying those fields. Direct people search and writing ideas appear only in the preview.
 
 ## 1. Architecture and scope
 
@@ -140,7 +141,6 @@ Example idea — pair a discussion about duplicate message delivery with the own
 
 | Order | Deliverable | Acceptance test |
 |---|---|---|
-| 2 | Today refresh status | Show the last successful refresh in local time and link to Runs. Distinguish an empty successful import, all items reviewed, a missed scheduled refresh, a partial result and a failure. Keep existing results visible when a refresh fails. |
 | 3 | Watchlist collection | Verify a later poll detects a genuinely new post. Schedule collection for followed profiles. A post found through both topic and watchlist searches appears once and retains its review state. Repeating the run creates no duplicates. |
 | 4 | Personalization and post search | Add Mark useful and Mute author to post cards. Reuse the person mute decision. Verify feedback changes ranking, undo restores eligibility and saved history stays accessible. Support search and filters by topic, date, source, state and author. |
 | 5 | Direct people discovery | Validate a permitted provider against the role queries in section 2. Use saved roles and optional regions for scheduled searches. Merge all three discovery paths into one profile with distinct evidence and preserve prior decisions. Show unavailable status when access is missing. |

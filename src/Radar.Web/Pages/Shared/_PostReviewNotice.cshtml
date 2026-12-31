@@ -2,13 +2,13 @@
 
 @if (TempData["PostReviewMessage"] is string message)
 {
-    <div class="review-notice">
+    <div class="review-notice" data-feedback>
         <p role="status">@message</p>
-        @if (TempData["DismissedPostId"] is string dismissedPostId)
+        @if (TempData["ReviewedPostId"] is string postId && TempData["ReviewedState"] is string state)
         {
-            <form method="post" asp-page="/Posts" asp-page-handler="Restore">
-                <input type="hidden" name="postId" value="@dismissedPostId" />
-                <input type="hidden" name="state" value="Dismissed" />
+            <form data-review method="post" asp-page="/Posts" asp-page-handler="Restore">
+                <input type="hidden" name="postId" value="@postId" />
+                <input type="hidden" name="state" value="@state" />
                 <input type="hidden" name="fromToday" value="@(Model ? "true" : "false")" />
                 <button class="quiet-button" type="submit">Undo</button>
             </form>

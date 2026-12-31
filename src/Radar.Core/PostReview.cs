@@ -9,7 +9,7 @@ public enum PostReviewState
 
 public interface IPostReviewStore
 {
-    Task<(IReadOnlyList<DigestPost> Posts, IReadOnlyList<DigestPerson> People, bool IsPreview)> ListTodayAsync(
+    Task<TodayDigest> ListTodayAsync(
         int limit, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<DigestPost>> ListAsync(PostReviewState state, int limit, CancellationToken cancellationToken, int offset = 0);

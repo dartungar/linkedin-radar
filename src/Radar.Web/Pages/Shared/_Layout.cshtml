@@ -1,3 +1,7 @@
+@{
+    var page = ViewContext.RouteData.Values["page"] as string;
+    string? Current(string route) => page == route ? "page" : null;
+}
 <!doctype html>
 <html lang="en">
 <head>
@@ -5,6 +9,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@ViewData["Title"] · LinkedIn Radar</title>
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    @if (page is "/Today" or "/People" or "/Posts")
+    {
+        <script src="~/js/review.js" asp-append-version="true" defer></script>
+    }
 </head>
 <body>
     <a class="skip-link" href="#main">Skip to content</a>
@@ -13,13 +21,16 @@
             <a class="wordmark" asp-page="/Today">LinkedIn Radar</a>
             @if (User.Identity?.IsAuthenticated == true)
             {
-                <nav class="site-actions" aria-label="Account">
-                    <a asp-page="/Runs">Runs</a>
-                    <a asp-page="/Settings">Settings</a>
-                    <form method="post" asp-page="/Logout">
-                        <button class="quiet-button" type="submit">Sign out</button>
-                    </form>
+                <nav class="site-nav" aria-label="Main">
+                    <a asp-page="/Today" aria-current="@Current("/Today")">Today</a>
+                    <a asp-page="/People" aria-current="@Current("/People")">People</a>
+                    <a asp-page="/Posts" aria-current="@Current("/Posts")">Posts</a>
+                    <a class="runs-link" asp-page="/Runs" aria-current="@Current("/Runs")">Runs</a>
+                    <a asp-page="/Settings" aria-current="@Current("/Settings")">Settings</a>
                 </nav>
+                <form method="post" asp-page="/Logout">
+                    <button class="text-button" type="submit">Sign out</button>
+                </form>
             }
         </div>
     </header>

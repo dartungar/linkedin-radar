@@ -2,43 +2,40 @@
 @using Radar.Core
 @model PostsModel
 @{
-    ViewData["Title"] = "Review history";
+    ViewData["Title"] = "Posts";
     var saved = Model.State == PostReviewState.Saved;
 }
 
 <header class="today-header">
-    <h1>Review history</h1>
-    <a class="quiet-button" asp-page="/Today">Back to Today</a>
+    <h1>Posts</h1>
 </header>
+
+@if (!Model.CanReview)
+{
+    <p class="empty">Connect PostgreSQL to save and dismiss posts.</p>
+    return;
+}
 
 <partial name="_PostReviewNotice" model="false" />
 
 <nav class="review-filters" aria-label="Review state">
-    <a class="quiet-button" asp-page="/Posts" asp-route-state="Saved" aria-current="@(saved ? "page" : null)">Saved</a>
-    <a class="quiet-button" asp-page="/Posts" asp-route-state="Dismissed" aria-current="@(saved ? null : "page")">Dismissed</a>
+    <a asp-page="/Posts" asp-route-state="Saved" aria-current="@(saved ? "page" : null)">Saved</a>
+    <a asp-page="/Posts" asp-route-state="Dismissed" aria-current="@(saved ? null : "page")">Dismissed</a>
 </nav>
 
 <section class="review-list" aria-labelledby="review-heading">
-    <h2 id="review-heading">@(saved ? "Saved posts" : "Dismissed posts")</h2>
+    <h2 class="sr-only" id="review-heading">@(saved ? "Saved posts" : "Dismissed posts")</h2>
     @if (Model.Posts.Count == 0)
     {
         <p class="empty">@(saved ? "You haven’t saved any posts yet." : "You haven’t dismissed any posts yet.")</p>
     }
     @foreach (var post in Model.Posts)
     {
-        <article class="post-card">
-            <partial name="_DigestPost" model="post" />
-            <form class="post-actions" method="post" asp-page="/Posts" asp-page-handler="Restore">
-                <input type="hidden" name="postId" value="@post.Id" />
-                <input type="hidden" name="state" value="@Model.State" />
-                <input type="hidden" name="offset" value="@Model.Offset" />
-                <button class="quiet-button" type="submit">@(saved ? "Remove from saved" : "Undo dismissal")</button>
-            </form>
-        </article>
+        <partial name="_PostCard" model="new PostCard(post, true, Model.State, Model.Offset)" />
     }
     @if (Model.Offset > 0 || Model.HasMore)
     {
-        <nav class="post-actions" aria-label="Review history pages">
+        <nav class="post-actions" aria-label="Posts pages">
             @if (Model.Offset > 0)
             {
                 <a class="quiet-button" asp-page="/Posts" asp-route-state="@Model.State" asp-route-offset="@Model.PreviousOffset">Newer</a>

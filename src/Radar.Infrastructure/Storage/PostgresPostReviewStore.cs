@@ -6,7 +6,7 @@ namespace Radar.Infrastructure.Storage;
 
 public sealed class PostgresPostReviewStore(RadarDbContext database, TimeProvider clock) : IPostReviewStore
 {
-    public async Task<(IReadOnlyList<DigestPost> Posts, IReadOnlyList<DigestPerson> People, bool IsPreview)> ListTodayAsync(
+    public async Task<TodayDigest> ListTodayAsync(
         int limit, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
@@ -20,7 +20,10 @@ public sealed class PostgresPostReviewStore(RadarDbContext database, TimeProvide
         var posts = PostRanking.Today(candidates.Select(ToDigest), now, settings.Watchlist, limit);
         IReadOnlyList<DigestPerson> people = isPreview ? [] : await new PostgresPersonReviewStore(database, clock)
             .ListTodayAsync(now, settings.Watchlist, countries, cancellationToken);
-        return (posts, people, isPreview);
+        var caughtUp = !isPreview && posts.Count == 0 && people.Count == 0
+            && await database.RecentDiscussions(now, countries, includeDismissed: true)
+                .AnyAsync(post => post.ReviewState != PostReviewState.Pending, cancellationToken);
+        return new TodayDigest(posts, people, null, isPreview, caughtUp);
     }
 
     public async Task<IReadOnlyList<DigestPost>> ListAsync(
