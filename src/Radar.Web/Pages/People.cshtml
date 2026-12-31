@@ -7,45 +7,53 @@
 
 <header class="today-header">
     <h1>People</h1>
-    <div class="header-actions">
-        @if (Model.IsPreview)
-        {
-            <p class="preview-note">Preview with sample data</p>
-        }
-        <a class="quiet-button" asp-page="/Today">Back to Today</a>
-    </div>
-</header>
-
-@if (Model.CanReview)
-{
-    <nav class="review-filters" aria-label="Review status">
-        <a class="quiet-button" asp-page="/People" asp-route-path="@Model.Path"
-           aria-current="@(Model.Status is null ? "page" : null)">Recent</a>
-        @foreach (var status in Enum.GetValues<PersonReviewStatus>())
-        {
-            <a class="quiet-button" asp-page="/People" asp-route-path="@(Model.IsPreview ? null : Model.Path)" asp-route-status="@status"
-               aria-current="@(Model.Status == status ? "page" : null)">@status</a>
-        }
-    </nav>
-}
-<nav class="review-filters" aria-label="Discovery path">
-    <a class="quiet-button" asp-page="/People" asp-route-status="@Model.Status"
-       aria-current="@(Model.Path is null ? "page" : null)">All sources</a>
-    <a class="quiet-button" asp-page="/People" asp-route-status="@Model.Status" asp-route-path="Author"
-       aria-current="@(Model.Path == PersonDiscoveryPath.Author ? "page" : null)">Authors</a>
-    <a class="quiet-button" asp-page="/People" asp-route-status="@Model.Status" asp-route-path="Commenter"
-       aria-current="@(Model.Path == PersonDiscoveryPath.Commenter ? "page" : null)">Commenters</a>
     @if (Model.IsPreview)
     {
-        <a class="quiet-button" asp-page="/People" asp-route-path="DirectSearch"
-           aria-current="@(Model.Path == PersonDiscoveryPath.DirectSearch ? "page" : null)">Direct search</a>
+        <p class="preview-note">Preview with sample data</p>
     }
-</nav>
+</header>
+
+<div class="filter-bar">
+    @if (Model.CanReview)
+    {
+        <nav class="review-filters" aria-label="Review status">
+            <a asp-page="/People" asp-route-path="@Model.Path"
+               aria-current="@(Model.Status is null ? "page" : null)">Recent</a>
+            @foreach (var status in Enum.GetValues<PersonReviewStatus>())
+            {
+                <a asp-page="/People" asp-route-path="@(Model.IsPreview ? null : Model.Path)" asp-route-status="@status"
+                   aria-current="@(Model.Status == status ? "page" : null)">@status</a>
+            }
+        </nav>
+    }
+    <details class="dropdown">
+        <summary class="quiet-button"><span class="sr-only">Source </span>@(Model.Path switch
+        {
+            PersonDiscoveryPath.Author => "Authors",
+            PersonDiscoveryPath.Commenter => "Commenters",
+            PersonDiscoveryPath.DirectSearch => "Direct search",
+            _ => "All sources"
+        })</summary>
+        <nav class="dropdown-list" aria-label="Discovery source">
+            <a asp-page="/People" asp-route-status="@Model.Status"
+               aria-current="@(Model.Path is null ? "page" : null)">All sources</a>
+            <a asp-page="/People" asp-route-status="@Model.Status" asp-route-path="Author"
+               aria-current="@(Model.Path == PersonDiscoveryPath.Author ? "page" : null)">Authors</a>
+            <a asp-page="/People" asp-route-status="@Model.Status" asp-route-path="Commenter"
+               aria-current="@(Model.Path == PersonDiscoveryPath.Commenter ? "page" : null)">Commenters</a>
+            @if (Model.IsPreview)
+            {
+                <a asp-page="/People" asp-route-path="DirectSearch"
+                   aria-current="@(Model.Path == PersonDiscoveryPath.DirectSearch ? "page" : null)">Direct search</a>
+            }
+        </nav>
+    </details>
+</div>
 
 <div class="review-list">
     @if (!Model.IsPreview)
     {
-        <p class="byline">Follow in Radar adds someone to your watchlist. Any review action removes them from Today’s people suggestions. Nothing changes on LinkedIn.</p>
+        <p class="byline">Reviewed people leave Today’s suggestions. Actions only affect Radar.</p>
     }
     <partial name="_PersonReviewNotice" model="Model.List" />
     @if (Model.List.Items.Count == 0)

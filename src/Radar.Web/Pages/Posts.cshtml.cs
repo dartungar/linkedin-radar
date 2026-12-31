@@ -4,6 +4,8 @@ using Radar.Core;
 
 namespace Radar.Web.Pages;
 
+public sealed record PostCard(DigestPost Post, bool CanReview, PostReviewState State = PostReviewState.Pending, int Offset = 0);
+
 public sealed class PostsModel(IPostReviewStore? reviews = null) : PageModel
 {
     private const int PageSize = 25;
@@ -16,6 +18,7 @@ public sealed class PostsModel(IPostReviewStore? reviews = null) : PageModel
 
     public int PreviousOffset => Math.Max(0, Offset - PageSize);
     public int NextOffset => Offset + PageSize;
+    public bool CanReview => reviews is not null;
     public bool HasMore { get; private set; }
     public IReadOnlyList<DigestPost> Posts { get; private set; } = [];
 
@@ -23,7 +26,7 @@ public sealed class PostsModel(IPostReviewStore? reviews = null) : PageModel
     {
         if (reviews is null)
         {
-            return RedirectToPage("/Today");
+            return Page();
         }
 
         if (!ModelState.IsValid || Offset < 0 || Offset > int.MaxValue - PageSize || State is not (PostReviewState.Saved or PostReviewState.Dismissed))
@@ -72,12 +75,14 @@ public sealed class PostsModel(IPostReviewStore? reviews = null) : PageModel
             {
                 PostReviewState.Saved => "Post saved.",
                 PostReviewState.Dismissed => "Post dismissed.",
+                _ when fromToday => "Review undone.",
                 _ => "Review cleared. Recent posts can appear in Today again."
             };
 
-            if (to == PostReviewState.Dismissed)
+            if (to != PostReviewState.Pending)
             {
-                TempData["DismissedPostId"] = postId;
+                TempData["ReviewedPostId"] = postId;
+                TempData["ReviewedState"] = to.ToString();
             }
         }
         else

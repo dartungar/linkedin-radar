@@ -102,7 +102,7 @@ public sealed class PeopleModel(ITodayDigestReader reader, IPersonReviewStore? r
             }
         }
 
-        return fromToday ? RedirectToPage("/Today", null, null, "people")
+        return fromToday ? RedirectToPage("/Today", null, null, "person-feedback")
             : RedirectToPage(new { path = Path, status = Status, offset = Offset });
     }
 }

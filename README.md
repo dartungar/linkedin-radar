@@ -43,7 +43,7 @@ dotnet dev-certs https -ep .radar/radar.pfx -p '<your RADAR_HTTPS_PASSWORD>'
 RADAR_UID="$(id -u)" RADAR_GID="$(id -g)" docker compose up --build -d
 ```
 
-The migration service waits for PostgreSQL, applies EF Core migrations, and loads the sample posts before the web app starts. The app and migration service connect through a private Unix socket. Open `https://localhost:7043`, save or dismiss a post, and use **Review history** to find it or undo your decision. Use `RADAR_HTTPS_PORT` in `.env` if you need a different local port. `docker compose down` stops the stack and preserves the PostgreSQL volume.
+The migration service waits for PostgreSQL, applies EF Core migrations, and loads the sample posts before the web app starts. The app and migration service connect through a private Unix socket. Open `https://localhost:7043`, save or dismiss a post, and use **Posts** to find it or undo your decision. Use `RADAR_HTTPS_PORT` in `.env` if you need a different local port. `docker compose down` stops the stack and preserves the PostgreSQL volume.
 
 For a .NET run against an existing PostgreSQL instance, set `CONNECTIONSTRINGS__RADAR` in the process environment, run `dotnet run --project src/Radar.Web -- --migrate` once, then start the web app. Reapplying migrations and loading sample posts preserves review state.
 
@@ -62,13 +62,17 @@ docker compose up -d --build
 docker compose run --rm --build harvest-import
 ```
 
-The first successful post import turns off sample data, even if the search was empty. Imported records and review decisions stay in PostgreSQL. Use **Review history** to browse saved and dismissed posts in pages of 25, including older posts. If a request fails or times out, check Apify Runs before retrying.
+Today shows the time of the last discussion import next to the date. Follow the timestamp or refresh warning to Runs for details. Failed refreshes leave earlier results available. Once all current discussions and people are reviewed, Today shows “You’re all caught up.”
+
+Save, dismiss and profile decisions update the list in place with an **Undo** notification. With JavaScript disabled the same forms work through a page reload.
+
+The first successful post import turns off sample data, even if the search was empty. Imported records and review decisions stay in PostgreSQL. Use **Posts** to browse saved and dismissed posts in pages of 25, including older posts. If a request fails or times out, check Apify Runs before retrying.
 
 ### Discover people
 
-People to review shows up to three distinct people from current discussions. Open **Browse people** to filter authors and commenters. Radar merges entries by LinkedIn profile URL and shows the evidence for each discovery path.
+People to review shows up to three distinct people from current discussions. Open **People** to filter authors and commenters. Radar merges entries by LinkedIn profile URL and shows the evidence for each discovery path.
 
-On Today or People, choose **Follow in Radar**, **Mute** or **Mark contacted**. Each action removes that profile from Today’s people suggestions and makes room for another candidate. Use **Undo** immediately or open **Browse people** and select **Following**, **Muted** or **Contacted** to change a decision later, even after the discussion leaves the weekly view.
+On Today or People, choose **Follow in Radar** or open **···** for **Mute** and **Mark contacted**. Each action removes that profile from Today’s people suggestions and makes room for another candidate. Use **Undo** immediately or open **People** and select **Following**, **Muted** or **Contacted** to change a decision later, even after the discussion leaves the weekly view.
 
 - **Follow in Radar** uses the same 25-profile watchlist as Settings. It gives existing posts by that author priority in Today.
 - **Mute** hides a person from suggestions. Their posts remain eligible for review.
@@ -94,13 +98,13 @@ With an existing database, set `CONNECTIONSTRINGS__RADAR` and `APIFY_API_KEY` in
 
 ## Settings
 
-Open `/settings` after signing in to edit topics, add search phrases, exclude phrases, set your time zone, and adjust the per-import Apify cap and the number of new OpenAI summaries. Settings are saved in PostgreSQL. The time zone applies immediately. Topic, phrase, and limit changes apply to future imports. A cap of zero pauses Apify, and a summary limit of zero reuses cached summaries without requesting new ones. Provider status shows whether credentials are configured for the importer.
+Open `/settings` after signing in to edit topics, add search phrases, exclude phrases, set your time zone, and adjust the per-import Apify cap and the number of new OpenAI summaries. Settings are saved in PostgreSQL. The time zone applies immediately. Topic, phrase, and limit changes apply to future imports. A cap of zero pauses Apify, and a summary limit of zero reuses cached summaries without requesting new ones. Expand **Import limits and providers** for the caps and provider configuration status.
 
 ### Filter by profile location
 
 In **Settings → Excluded profile locations**, enter two-letter country codes separated by commas or new lines. You can also enter `Africa` ([UN geographic region](https://unstats.un.org/unsd/methodology/m49/overview/)) or `Arab League` ([member countries](https://digitallibrary.un.org/record/4058601/files/1413333-EN.pdf#page=9)). Clear the field to turn the filter off.
 
-Radar uses the last country reported on a personal LinkedIn profile. The listed country may differ from the person's residence or the location of a job. People with no known country stay visible. Settings changes immediately affect known profiles in **Today** and **People → Recent**. Review history, Following, Muted and Contacted remain accessible. Hidden discussions use no new summary slots and are skipped when searching for commenters.
+Radar uses the last country reported on a personal LinkedIn profile. The listed country may differ from the person's residence or the location of a job. People with no known country stay visible. Settings changes immediately affect known profiles in **Today** and **People → Recent**. Posts, Following, Muted and Contacted remain accessible. Hidden discussions use no new summary slots and are skipped when searching for commenters.
 
 With the filter on, the next [post](https://apify.com/harvestapi/linkedin-post-search/input-schema) and [comment](https://apify.com/harvestapi/linkedin-post-comments/input-schema) imports request detailed profiles. This can reduce the number of results under the same Apify cap. Radar stores only the country code as additional location data, keyed by profile URL. Existing profiles gain a location when they appear again in an import. There is no separate lookup or backfill.
 

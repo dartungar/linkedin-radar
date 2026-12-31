@@ -20,10 +20,10 @@ public sealed class RadarDbContext(DbContextOptions<RadarDbContext> options) : D
     internal IQueryable<string> ExcludedProfiles(string[] countries) => ProfileCountries
         .Where(profile => countries.Contains(profile.CountryCode)).Select(profile => profile.ProfileUrl);
 
-    internal IQueryable<StoredPost> RecentDiscussions(DateTimeOffset now, string[] countries)
+    internal IQueryable<StoredPost> RecentDiscussions(DateTimeOffset now, string[] countries, bool includeDismissed = false)
     {
         var posts = Posts.Where(post => post.OriginalUrl != null && post.PublishedAt >= now.AddDays(-7)
-            && post.ReviewState != PostReviewState.Dismissed);
+            && (includeDismissed || post.ReviewState != PostReviewState.Dismissed));
         var excluded = ExcludedProfiles(countries);
         return countries.Length == 0 ? posts : posts.Where(post => post.AuthorProfileUrl == null
             || !excluded.Contains(post.AuthorProfileUrl.ToLower()));

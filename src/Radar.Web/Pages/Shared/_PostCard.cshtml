@@ -1,0 +1,35 @@
+@using Radar.Core
+@model PostCard
+
+<article class="post-card" data-post="@Model.Post.Id">
+    <partial name="_DigestPost" model="Model.Post" />
+    @if (Model.CanReview || Model.Post.OriginalUrl is not null)
+    {
+        <footer class="card-footer">
+            @if (Model.Post.OriginalUrl is { } url)
+            {
+                <a href="@url" rel="noreferrer">Open on LinkedIn <span aria-hidden="true">↗</span></a>
+            }
+            @if (Model.CanReview)
+            {
+                var fromToday = Model.State == PostReviewState.Pending;
+                <form data-review method="post" asp-page="/Posts" asp-page-handler="@(fromToday ? "Save" : "Restore")"
+                      aria-label="Review @Model.Post.Title">
+                    <input type="hidden" name="postId" value="@Model.Post.Id" />
+                    @if (fromToday)
+                    {
+                        <input type="hidden" name="fromToday" value="true" />
+                        <button class="quiet-button" type="submit">Save</button>
+                        <button class="text-button" type="submit" asp-page="/Posts" asp-page-handler="Dismiss">Dismiss</button>
+                    }
+                    else
+                    {
+                        <input type="hidden" name="state" value="@Model.State" />
+                        <input type="hidden" name="offset" value="@Model.Offset" />
+                        <button class="text-button" type="submit">@(Model.State == PostReviewState.Saved ? "Remove from saved" : "Undo dismissal")</button>
+                    }
+                </form>
+            }
+        </footer>
+    }
+</article>

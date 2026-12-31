@@ -4,7 +4,7 @@
 <ul class="people-list">
     @foreach (var person in Model.Items)
     {
-        <li>
+        <li data-profile="@person.ProfileUrl">
             <h3>
                 @if (person.ProfileUrl is { } profileUrl)
                 {
@@ -28,8 +28,13 @@
                     _ => "Direct search"
                 };
                 <div class="person-evidence">
-                    <p class="topic">@label</p>
-                    <p>@evidence.Reason</p>
+                    <p>
+                        @if (evidence.Url is null)
+                        {
+                            <strong>@label</strong>
+                        }
+                        @evidence.Reason
+                    </p>
                     @if (evidence.Url is { } url)
                     {
                         <p class="relevance"><a href="@url" rel="noreferrer">@(evidence.OpensComment ? "Read comment" : "Read discussion")</a></p>
@@ -38,16 +43,21 @@
             }
             @if (person.ProfileUrl is { } urlToReview)
             {
-                <form class="post-actions person-actions" method="post" asp-page="/People" asp-page-handler="Review"
+                <form data-review class="person-actions" method="post" asp-page="/People" asp-page-handler="Review"
                       asp-route-path="@Model.Path" asp-route-status="@Model.Status" asp-route-offset="@Model.Offset"
                       asp-route-fromToday="@Model.FromToday" aria-label="Review @person.Name">
                     <input type="hidden" name="profileUrl" value="@urlToReview" />
                     <button class="quiet-button" type="submit" name="decision"
                             value="@(person.Following ? PersonReviewAction.Unfollow : PersonReviewAction.Follow)">@(person.Following ? "Unfollow in Radar" : "Follow in Radar")</button>
-                    <button class="quiet-button" type="submit" name="decision"
-                            value="@(person.Muted ? PersonReviewAction.Unmute : PersonReviewAction.Mute)">@(person.Muted ? "Unmute" : "Mute")</button>
-                    <button class="quiet-button" type="submit" name="decision"
-                            value="@(person.Contacted ? PersonReviewAction.UndoContacted : PersonReviewAction.MarkContacted)">@(person.Contacted ? "Clear contacted status" : "Mark contacted")</button>
+                    <details class="dropdown">
+                        <summary class="more-button" aria-label="More actions for @person.Name">···</summary>
+                        <div class="dropdown-list">
+                            <button type="submit" name="decision"
+                                    value="@(person.Muted ? PersonReviewAction.Unmute : PersonReviewAction.Mute)">@(person.Muted ? "Unmute" : "Mute")</button>
+                            <button type="submit" name="decision"
+                                    value="@(person.Contacted ? PersonReviewAction.UndoContacted : PersonReviewAction.MarkContacted)">@(person.Contacted ? "Clear contacted status" : "Mark contacted")</button>
+                        </div>
+                    </details>
                 </form>
             }
         </li>

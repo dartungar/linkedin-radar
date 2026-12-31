@@ -1,13 +1,9 @@
 @model Radar.Core.DigestPost
 @inject Radar.Web.DisplayClock Clock
 
-@if (Model.OriginalUrl is null)
-{
-    <p class="topic">@Model.Topic</p>
-}
 <h3>@Model.Title</h3>
 <p class="byline">
-    @Model.Author <span aria-hidden="true">·</span>
+    @Model.Author ·
     @if (Model.PublishedAt is { } published)
     {
         var local = await Clock.ToLocalAsync(published, Context.RequestAborted);
@@ -17,23 +13,27 @@
     {
         <span>Date unknown</span>
     }
+    @if (Model.OriginalUrl is null)
+    {
+        <span> · @Model.Topic</span>
+    }
+    else if (!string.IsNullOrWhiteSpace(Model.Summary))
+    {
+        <span> · AI summary</span>
+    }
 </p>
 @if (!string.IsNullOrWhiteSpace(Model.Summary))
 {
-    <p>
-        @if (Model.OriginalUrl is not null)
-        {
-            <strong>AI summary</strong>
-        }
-        @Model.Summary
-    </p>
+    <p>@Model.Summary</p>
 }
-<p class="relevance"><strong>Why it fits</strong> @Model.Relevance</p>
+@if (!string.IsNullOrWhiteSpace(Model.Relevance))
+{
+    <p class="relevance"><strong>Why it fits</strong> @Model.Relevance</p>
+}
 @if (!string.IsNullOrWhiteSpace(Model.Question))
 {
-    <p class="discussion-question"><strong>Ask</strong> @Model.Question</p>
-}
-@if (Model.OriginalUrl is { } url)
-{
-    <p class="relevance"><a href="@url" rel="noreferrer">Open on LinkedIn</a></p>
+    <details class="discussion-question">
+        <summary>Suggested question</summary>
+        <p>@Model.Question</p>
+    </details>
 }

@@ -9,72 +9,76 @@
 
 <header class="today-header">
     <div>
-        <time class="dateline" datetime="@date.ToString("yyyy-MM-dd")">@date.ToString("dddd, MMMM d")</time>
         <h1>Today</h1>
+        <time class="dateline" datetime="@date.ToString("yyyy-MM-dd")">@date.ToString("dddd, MMMM d")</time>
     </div>
-    <div class="header-actions">
+    <div class="refresh">
         @if (digest.IsPreview)
         {
-            <p class="preview-note">Preview with sample data</p>
+            <span class="preview-note">Preview with sample data</span>
         }
-        @if (Model.CanReview)
+        @if (Model.Updated is not null || Model.RefreshNote is not null)
         {
-            <a class="quiet-button" asp-page="/Posts" asp-route-state="Saved">Review history</a>
+            <a asp-page="/Runs">
+                @if (Model.RefreshNote is { } note)
+                {
+                    <span class="@(Model.RefreshWarning ? "warning" : null)">@note</span>
+                }
+                @if (Model.Updated is { } updated)
+                {
+                    <span>Updated <time data-updated="@updated.ToString("MMM d, HH:mm")" datetime="@updated.ToString("O")"
+                        title="@updated.ToString("MMM d, yyyy HH:mm zzz")">@updated.ToString("MMM d, HH:mm")</time></span>
+                }
+            </a>
         }
     </div>
 </header>
 
 <partial name="_PostReviewNotice" model="true" />
+<partial name="_PersonReviewNotice" model="people" />
 
-<div class="digest">
-    <section id="posts" aria-labelledby="posts-heading">
-        <h2 id="posts-heading">Discussions</h2>
-        @if (digest.Posts.Count == 0)
-        {
-            <p class="empty">No discussions to review today.</p>
-        }
-        @foreach (var post in digest.Posts.Take(5))
-        {
-            <article class="post-card">
-                <partial name="_DigestPost" model="post" />
-                @if (Model.CanReview)
-                {
-                    <form class="post-actions" method="post" asp-page="/Posts" asp-page-handler="Save">
-                        <input type="hidden" name="postId" value="@post.Id" />
-                        <input type="hidden" name="fromToday" value="true" />
-                        <button class="quiet-button" type="submit">Save</button>
-                        <button class="quiet-button" type="submit" asp-page="/Posts" asp-page-handler="Dismiss">Dismiss</button>
-                    </form>
-                }
-            </article>
-        }
-    </section>
-
-    <div class="digest-aside">
-        <section id="people" aria-labelledby="people-heading">
-            <h2 id="people-heading">People to review</h2>
-            <partial name="_PersonReviewNotice" model="people" />
-            @if (digest.People.Count == 0)
+@if (digest.CaughtUp)
+{
+    <p class="caught-up">You’re all caught up.</p>
+}
+else
+{
+    <div class="digest">
+        <section id="posts" aria-labelledby="posts-heading">
+            <h2 id="posts-heading">Discussions <span class="count">(@digest.Posts.Count)</span></h2>
+            @if (digest.Posts.Count == 0)
             {
-                <p class="empty">No new people to review from current discussions.</p>
+                <p class="empty">No discussions to review today.</p>
             }
-            else
+            @foreach (var post in digest.Posts)
             {
-                <partial name="_PeopleList" model="people" />
+                <partial name="_PostCard" model="new PostCard(post, Model.CanReview)" />
             }
-            <p class="relevance"><a asp-page="/People">Browse people</a></p>
         </section>
 
-        @if (digest.Idea is { } idea)
-        {
-            <section id="idea" aria-labelledby="idea-heading">
-                <h2 id="idea-heading">Writing idea</h2>
-                <article class="idea-card">
-                    <h3>@idea.Title</h3>
-                    <p>@idea.Angle</p>
-                </article>
+        <div class="digest-aside">
+            <section id="people" aria-labelledby="people-heading">
+                <h2 id="people-heading">People to review <span class="count">(@digest.People.Count)</span></h2>
+                @if (digest.People.Count == 0)
+                {
+                    <p class="empty">No new people to review.</p>
+                }
+                else
+                {
+                    <partial name="_PeopleList" model="people" />
+                }
             </section>
-        }
+
+            @if (digest.Idea is { } idea)
+            {
+                <section id="idea" aria-labelledby="idea-heading">
+                    <h2 id="idea-heading">Writing idea</h2>
+                    <article class="idea-card">
+                        <h3>@idea.Title</h3>
+                        <p>@idea.Angle</p>
+                    </article>
+                </section>
+            }
+        </div>
     </div>
-</div>
-<p class="review-end">You’ve reached the end of today’s review.</p>
+}
